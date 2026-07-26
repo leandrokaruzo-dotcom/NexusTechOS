@@ -166,7 +166,7 @@ CÓDIGOS DE FALHA RELACIONADOS DA SAMSUNG:
         manufacturer: 'Samsung',
         model: 'WD10M44530S',
         tags: ['diagrama', 'pinagem', 'placa', 'inverter', '3e', 'lava e seca', 'samsung'],
-        uploadedBy: 'Engenharia NexusTech',
+        uploadedBy: 'Engenharia de Suporte',
         description: 'Esquema elétrico de conectores da placa de potência Samsung WD10M com mapa de tensão.',
         pageCount: 1,
         version: 'v1.0'
@@ -610,7 +610,7 @@ function generateClientSideKnowledgeAiFallback(
 
   if (hasPrivate) {
     const primaryDoc = relevantDocs[0];
-    answerText = `### 🤖 NexusTech Knowledge AI — Resposta Baseada na Biblioteca de ${companyName}
+    answerText = `### 🤖 Assistente IA de Conhecimento — Resposta Baseada na Biblioteca de ${companyName}
 
 **Documento Consultado:** [${primaryDoc.title}] (${primaryDoc.subfolder})
 **Fabricante:** ${primaryDoc.metadata.manufacturer} | **Modelo:** ${primaryDoc.metadata.model}
@@ -631,7 +631,7 @@ ${primaryDoc.extractedText.slice(0, 800)}...
 
 *📌 Fonte Oficial do Tenant: ${primaryDoc.fileName} (${primaryDoc.subfolder})*`;
   } else {
-    answerText = `### 🤖 NexusTech Knowledge AI — Diagnóstico Técnico Geral
+    answerText = `### 🤖 Assistente IA de Conhecimento — Diagnóstico Técnico Geral
 
 ⚠️ **Observação de Isolamento:** Nenhum documento privado específico foi encontrado na biblioteca técnica da empresa **${companyName}** para os termos pesquisados. A resposta abaixo foi gerada utilizando a **Base Técnica Pública Global de Fabricantes**.
 

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { formatCurrency } from '../utils';
+import { useApp } from '../contexts/AppContext';
 
 interface CentralTecnicaViewProps {
   techDb: any;
@@ -90,6 +91,10 @@ export default function CentralTecnicaView({
   setCentralAiChat,
   updateModelInDatabase
 }: CentralTecnicaViewProps) {
+  const { companies, activeCompanyId } = useApp();
+  const activeCompany = companies.find((c: any) => c.id === activeCompanyId) || companies[0];
+  const tenantCompanyName = activeCompany?.tradeName || activeCompany?.name || 'Empresa';
+
   const [searchQuery, setSearchQuery] = useState('');
   const [brandFilter, setBrandFilter] = useState('Todos');
   const [categoryFilter, setCategoryFilter] = useState('Todos');
@@ -7701,6 +7706,8 @@ ${activeReceipts.map(r => `  * O.S. #${r.receiptNumber} (${r.date}): Sintoma: "$
   };
 
   return (
+    <>
+
     <div className="space-y-6">
       {/* FASE 27 — Enterprise Header & Fixed Universal Search Bar */}
       <div className="bg-zinc-950/90 backdrop-blur-md border border-zinc-800 p-4 rounded-2xl space-y-3 sticky top-0 z-20 shadow-xl">
@@ -30967,47 +30974,4 @@ ${activeReceipts.map(r => `  * O.S. #${r.receiptNumber} (${r.date}): Sintoma: "$
                           value={newCentralComp.functionDesc}
                           onChange={e => setNewCentralComp({ ...newCentralComp, functionDesc: e.target.value })}
                           placeholder="Ex: Monitorar a temperatura física da evaporadora para gerenciar os ciclos de degelo automático."
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-zinc-100"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex justify-end gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowCentralCompForm(false)}
-                        className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold text-xs rounded-xl transition-all cursor-pointer"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!newCentralComp.name) return;
-                          if (selectedCentralModel) {
-                            if (!selectedCentralModel.components) selectedCentralModel.components = [];
-                            selectedCentralModel.components.push({
-                              id: 'comp_' + Date.now(),
-                              name: newCentralComp.name,
-                              type: newCentralComp.type || 'Sensor',
-                              location: newCentralComp.location || '',
-                              functionDesc: newCentralComp.functionDesc || ''
-                            });
-                          }
-                          setNewCentralComp({ name: '', type: 'Sensor', location: '', functionDesc: '' });
-                          setShowCentralCompForm(false);
-                        }}
-                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs rounded-xl transition-all cursor-pointer"
-                      >
-                        Salvar Componente
-                      </button>
-                    </div>
-                  </form>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2

@@ -205,7 +205,7 @@ export default function LabelGenerator({
             <h2 className="text-base font-extrabold text-gray-900 dark:text-zinc-50">Gerador de Etiquetas Profissionais</h2>
             <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1 max-w-xl">
               Crie, preencha e imprima etiquetas de identificação, manutenção, lacres e garantia em alta definição para a 
-              <strong className="text-indigo-600 dark:text-indigo-400"> M&M Eletro e Refrigeração</strong>.
+              <strong className="text-indigo-600 dark:text-indigo-400"> {activeCompany?.tradeName || activeCompany?.name || 'sua empresa'}</strong>.
             </p>
           </div>
         </div>
@@ -504,11 +504,10 @@ export default function LabelGenerator({
               {/* MODEL 1: EQUIPMENT IDENTIFICATION (70x40 mm) */}
               {selectedModel === 'identification' && (
                 <div className="flex flex-col h-full justify-between">
-                  {/* Top Bar with brand M&M in Red/Blue */}
+                  {/* Top Bar with brand in Red/Blue */}
                   <div className="flex items-center justify-between border-b border-blue-100 pb-1">
                     <div className="flex items-center space-x-1">
-                      <span className="text-[10px] font-black tracking-tighter text-blue-800">M&M</span>
-                      <span className="text-[7px] font-bold uppercase text-red-600 tracking-wider">ELETRO & REFRIGERAÇÃO</span>
+                      <span className="text-[10px] font-black tracking-tighter text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'EMPRESA'}</span>
                     </div>
                     <span className="text-[9px] font-mono font-extrabold px-1 bg-blue-50 text-blue-800 rounded border border-blue-200">
                       {osNumber || 'OS-0000'}
@@ -534,7 +533,7 @@ export default function LabelGenerator({
                   {/* Footer Bar */}
                   <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[8px] text-gray-500 font-medium">
                     <span>Entrada: {entryDate ? new Date(entryDate).toLocaleDateString('pt-BR') : '___/___/___'}</span>
-                    <span className="text-blue-700 font-bold">{clientPhone || 'M&M Assistência'}</span>
+                    <span className="text-blue-700 font-bold">{clientPhone || activeCompany?.phone || 'Assistência'}</span>
                   </div>
                 </div>
               )}
@@ -568,7 +567,7 @@ export default function LabelGenerator({
 
                   {/* Logo footer */}
                   <div className="flex items-center justify-between border-t border-slate-100 pt-1 text-[8px] text-gray-500 font-bold">
-                    <span className="text-blue-800">M&M Eletro e Refrigeração</span>
+                    <span className="text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'Assistência Técnica'}</span>
                     <span className="text-red-600">Não ligar sem verificar</span>
                   </div>
                 </div>
@@ -594,14 +593,14 @@ export default function LabelGenerator({
                       <strong className="text-gray-400">Aparelho:</strong> <span className="font-bold text-emerald-800">{equipment || '___________________'}</span>
                     </div>
                     <div className="bg-emerald-50 text-emerald-800 px-2 py-1.5 rounded border border-emerald-100 font-semibold text-[8px] leading-tight">
-                      {customText || 'Testado e verificado com garantia M&M Eletro.'}
+                      {customText || `Testado e verificado com garantia ${activeCompany?.tradeName || activeCompany?.name || 'da empresa'}.`}
                     </div>
                   </div>
 
                   {/* Logo footer */}
                   <div className="flex items-center justify-between border-t border-slate-100 pt-1 text-[8px] text-gray-500 font-bold">
-                    <span className="text-blue-800">M&M Eletro e Refrigeração</span>
-                    <span className="text-emerald-700">{clientPhone || 'M&M Assistência'}</span>
+                    <span className="text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'Assistência Técnica'}</span>
+                    <span className="text-emerald-700">{clientPhone || activeCompany?.phone || 'Assistência'}</span>
                   </div>
                 </div>
               )}
@@ -612,7 +611,7 @@ export default function LabelGenerator({
                   {/* Left segment */}
                   <div className="flex flex-col justify-between h-full w-[45%] border-r border-dashed border-slate-200 pr-2 text-left">
                     <div>
-                      <span className="text-[7px] font-black text-blue-800 block">M&M REFRIGERAÇÃO</span>
+                      <span className="text-[7px] font-black text-blue-800 block">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
                       <span className="text-[11px] font-mono font-extrabold text-red-600">{osNumber || 'OS-0000'}</span>
                     </div>
                     <div className="text-[8px] text-gray-500 truncate">
@@ -629,7 +628,7 @@ export default function LabelGenerator({
                   {/* Right segment (inverted or duplicated for folded tag) */}
                   <div className="flex flex-col justify-between h-full w-[45%] pl-2 text-left">
                     <div className="text-right">
-                      <span className="text-[7px] font-black text-blue-800 block">M&M ASSISTÊNCIA</span>
+                      <span className="text-[7px] font-black text-blue-800 block">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
                       <span className="text-[11px] font-mono font-extrabold text-indigo-600 block">{osNumber || 'OS-0000'}</span>
                     </div>
                     <div className="text-[8px] text-gray-400 text-right">
@@ -666,7 +665,7 @@ export default function LabelGenerator({
 
                   {/* Footer */}
                   <div className="flex items-center justify-between text-[7px] text-gray-500 font-black border-t border-slate-100 pt-1">
-                    <span className="text-blue-800">M&M ASSISTÊNCIA TÉCNICA</span>
+                    <span className="text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
                     <span className="text-red-600">OS: {osNumber || '____'}</span>
                   </div>
                 </div>
@@ -677,7 +676,7 @@ export default function LabelGenerator({
                 <div className="flex flex-col h-full items-center justify-between py-1">
                   {/* Top Header */}
                   <div className="text-center w-full">
-                    <span className="text-[10px] font-black text-blue-800 block">M&M REFRIGERAÇÃO</span>
+                    <span className="text-[10px] font-black text-blue-800 block">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
                     <span className="text-[12px] font-mono font-black text-red-600 block mt-0.5">{osNumber || 'OS-0000'}</span>
                   </div>
 
@@ -704,9 +703,8 @@ export default function LabelGenerator({
                   {/* Top branding section */}
                   <div className="flex items-start justify-between border-b-2 border-blue-800 pb-1.5">
                     <div className="flex items-center space-x-1.5">
-                      <span className="text-lg font-black tracking-tighter text-blue-900">M&M</span>
                       <div className="leading-none">
-                        <span className="text-[9px] font-black text-blue-800 block uppercase tracking-wider">ELETRO & REFRIGERAÇÃO</span>
+                        <span className="text-[10px] font-black text-blue-800 block uppercase tracking-wider">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
                         <span className="text-[7px] font-bold text-red-600 block uppercase tracking-widest mt-0.2">Alta Performance & Serviços</span>
                       </div>
                     </div>
@@ -772,7 +770,7 @@ export default function LabelGenerator({
                   <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-gray-500 font-semibold bg-slate-50/50 px-1">
                     <span>Entrada: {entryDate ? new Date(entryDate).toLocaleDateString('pt-BR') : '___/___/___'}</span>
                     <span className="text-red-600 font-bold text-[8px] uppercase tracking-wider">
-                      {customText || '90 dias de garantia M&M'}
+                      {customText || `90 dias de garantia ${activeCompany?.tradeName || activeCompany?.name || ''}`}
                     </span>
                   </div>
                 </div>

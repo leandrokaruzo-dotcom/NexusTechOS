@@ -285,7 +285,7 @@ export default function TechnicalLibraryView({
             className="px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-lg shadow-indigo-600/20 transition-all active:scale-95 cursor-pointer"
           >
             <Sparkles className="w-4 h-4 text-indigo-200 animate-pulse" />
-            <span>Assistente IA NexusTech</span>
+            <span>Assistente IA Especialista</span>
           </button>
 
           <button
@@ -366,7 +366,7 @@ export default function TechnicalLibraryView({
             </div>
             <div>
               <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-                NexusTech Knowledge AI
+                Assistente IA de Conhecimento
                 <span className="text-[9px] font-extrabold uppercase px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                   Engine RAG Multi-Tenant
                 </span>

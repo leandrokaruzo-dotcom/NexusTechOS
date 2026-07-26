@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NexusTech OS</string>
+    <string name="title_activity_main">NexusTech OS</string>
+    <string name="package_name">com.nexustech.os</string>
+    <string name="custom_url_scheme">com.nexustech.os</string>
+</resources>

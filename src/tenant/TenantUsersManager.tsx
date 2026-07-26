@@ -51,7 +51,7 @@ function getInitialTenantUsers(tenantId: string, tenantName: string): TenantUser
       status: 'Ativo',
       lastLogin: new Date(Date.now() - 3600000 * 2).toISOString(),
       createdAt: now,
-      createdBy: 'Sistema NexusTech',
+      createdBy: 'Sistema',
       observations: 'Usuário administrador principal do tenant.'
     },
     {
@@ -518,7 +518,7 @@ export default function TenantUsersManager({
   // Reset Password Action
   const handleOpenResetPassword = (user: TenantUser) => {
     setResetTargetUser(user);
-    // Generate an automatic random temp password like "M&M-9842"
+    // Generate an automatic random temp password like "Temp#9842"
     const randomCode = Math.floor(1000 + Math.random() * 9000);
     const generated = `Temp#${randomCode}`;
     setNewTempPassword(generated);

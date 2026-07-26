@@ -33,7 +33,7 @@ const DEFAULT_LOGO_BASE64 =
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+CiAgPHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIHJ4PSIxNSIgZmlsbD0iIzEwYjk4MSIvPgogIDxwYXRoIGQ9Ik0zMCAzNSBINTAgTTMwIDUwIEg3MCBNMzAgNjUgSDcwIE03MCAzMCBWNzUgTDU1IDcwIEw0MCA3NSBMMzAgNzAgVjMwIEg3MFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+Cjwvc3ZnPg==';
 
 const COLOR_PRESETS = [
-  { name: 'Esmeralda / M&M', primary: '#10b981', secondary: '#065f46' },
+  { name: 'Esmeralda / Verde', primary: '#10b981', secondary: '#065f46' },
   { name: 'Azul Celeste', primary: '#0284c7', secondary: '#0f172a' },
   { name: 'Azul Real', primary: '#1e40af', secondary: '#1e293b' },
   { name: 'Roxo Imperial', primary: '#6d28d9', secondary: '#1e1b4b' },
@@ -394,7 +394,7 @@ export default function TenantCompanySettings({
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Ex: M&M Eletro Refrigeração Ltda"
+                    placeholder="Ex: Eletro Refrigeração Ltda"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>
@@ -407,7 +407,7 @@ export default function TenantCompanySettings({
                     type="text"
                     value={tradeName}
                     onChange={(e) => setTradeName(e.target.value)}
-                    placeholder="Ex: M&M Eletro Refrigeração"
+                    placeholder="Ex: Eletro Refrigeração"
                     className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
                   />
                 </div>

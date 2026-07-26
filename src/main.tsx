@@ -2,7 +2,11 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { initCapacitorApp } from './utils/capacitorMobile.ts';
 import './index.css';
+
+// Initialize Capacitor plugins if running on Android/iOS mobile runtime
+initCapacitorApp();
 
 // Interceptor global para silenciar apenas avisos e erros de rede/HMR conhecidos no console do navegador
 if (typeof window !== 'undefined') {

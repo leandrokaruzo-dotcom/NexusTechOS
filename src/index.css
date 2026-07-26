@@ -69,6 +69,24 @@
   background: rgba(244, 244, 245, 0.2);
 }
 
+/* Base Mobile & Capacitor Touch Optimizations */
+html, body {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.safe-pb {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.safe-pt {
+  padding-top: max(1rem, env(safe-area-inset-top));
+}
+
 /* Base Dark Mode Overrides */
 .dark body, 
 .dark .bg-slate-50, 

@@ -7,6 +7,7 @@ import {
   MapPin, Map, Users
 } from 'lucide-react';
 import { playNotificationChime } from '../utils/sound';
+import { useApp } from '../contexts/AppContext';
 
 interface APIIntegrationProps {
   apiConfig: MessageAPIConfig;
@@ -27,6 +28,8 @@ export default function APIIntegration({
   financePassword = '',
   onUpdateFinancePassword,
 }: APIIntegrationProps) {
+  const { companies, activeCompanyId } = useApp();
+  const activeCompany = companies.find(c => c.id === activeCompanyId) || companies[0];
   // Local form states
   const [provider, setProvider] = useState<APIProvider>(apiConfig.provider);
   const [apiUrl, setApiUrl] = useState(apiConfig.apiUrl);
@@ -785,7 +788,7 @@ Agradecemos a sua preferência!
                           if ('vibrate' in navigator) {
                             navigator.vibrate([200, 100, 200]);
                           }
-                          const testNotification = new Notification('OS de Teste - M&M Refrigeração', {
+                          const testNotification = new Notification(`OS de Teste - ${activeCompany?.tradeName || activeCompany?.name || 'Empresa'}`, {
                             body: 'Cliente: Jesus Leandro da Silva\nAparelho: Ar Condicionado Split\nToque de alerta ativado!',
                             icon: '/logo.jpg',
                             requireInteraction: true // Mantém flutuando na tela

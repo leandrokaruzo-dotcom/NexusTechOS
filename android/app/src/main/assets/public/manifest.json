@@ -1,0 +1,24 @@
+{
+  "short_name": "EletroRefrigeração",
+  "name": "EletroRefrigeração",
+  "description": "Sistema completo de faturamento, recibos e orçamentos para serviços de EletroRefrigeração.",
+  "icons": [
+    {
+      "src": "/logo.jpg",
+      "type": "image/jpeg",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.jpg",
+      "type": "image/jpeg",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "display": "standalone",
+  "orientation": "portrait"
+}
