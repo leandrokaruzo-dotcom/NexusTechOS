@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "Company": {
+      "title": "Company",
+      "description": "Details about a multi-tenant business or provider company profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "document": { "type": "string" },
+        "phone": { "type": "string" },
+        "phone2": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "logoUrl": { "type": "string" },
+        "receiptTemplate": { "type": "string" },
+        "bankInfo": { "type": "string" },
+        "instagram": { "type": "string" },
+        "website": { "type": "string" },
+        "observation": { "type": "string" },
+        "primaryColor": { "type": "string" },
+        "secondaryColor": { "type": "string" },
+        "sendCopyActive": { "type": "boolean" },
+        "copyPhones": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "name", "document", "phone", "email", "address", "createdAt"]
+    },
+    "Client": {
+      "title": "Client",
+      "description": "Client profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "document": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "address": { "type": "string" },
+        "postalCode": { "type": "string" },
+        "city": { "type": "string" },
+        "state": { "type": "string" },
+        "neighborhood": { "type": "string" },
+        "number": { "type": "string" },
+        "complement": { "type": "string" },
+        "observations": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "street": { "type": "string" },
+        "cep": { "type": "string" },
+        "deleted": { "type": "boolean" },
+        "deletedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "phone", "email", "address", "createdAt"]
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Receipts and service orders details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "companyId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" },
+        "description": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "queueOrder": { "type": "number" },
+        "inQueue": { "type": "boolean" },
+        "deliveryNotificationEnabled": { "type": "boolean" },
+        "deliveryNotified": { "type": "boolean" },
+        "clientName": { "type": "string" },
+        "type": { "type": "string" },
+        "budgetStatus": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "deliveryDate": { "type": "string" },
+        "deliveryTime": { "type": "string" },
+        "equipment": { "type": "string" },
+        "defect": { "type": "string" },
+        "diagnosis": { "type": "string" },
+        "warranty": { "type": "string" },
+        "fromBudgetNumber": { "type": "string" },
+        "budgetItems": { "type": "array" },
+        "observations": { "type": "string" },
+        "originalAmount": { "type": "number" },
+        "discount": { "type": "number" },
+        "serialNumber": { "type": "string" },
+        "equipmentCondition": { "type": "string" },
+        "warrantyEndDate": { "type": "string" },
+        "installments": { "type": "number" },
+        "installmentAmount": { "type": "number" },
+        "partialPayments": { "type": "array" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "employeeRole": { "type": "string" },
+        "employeeSignatureUrl": { "type": "string" },
+        "deleted": { "type": "boolean" },
+        "deletedAt": { "type": "string" },
+        "cascadeDeletedByClientId": { "type": "string" }
+      },
+      "required": ["id", "receiptNumber", "companyId", "clientId", "amount", "date", "description", "paymentMethod", "status", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Company technicians and employees with specific access levels",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "document": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string" },
+        "companyId": { "type": "string" },
+        "accessRole": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "signatureUrl": { "type": "string" },
+        "deviceIdToken": { "type": "string" },
+        "deviceInfo": { "type": "string" },
+        "deviceLinkedAt": { "type": "string" }
+      },
+      "required": ["id", "name", "phone", "email", "role", "companyId", "accessRole", "createdAt"]
+    },
+    "SendingLog": {
+      "title": "SendingLog",
+      "description": "WhatsApp and Twilio notification API logs",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "receiptId": { "type": "string" },
+        "receiptNumber": { "type": "string" },
+        "clientName": { "type": "string" },
+        "recipientPhone": { "type": "string" },
+        "status": { "type": "string" },
+        "message": { "type": "string" },
+        "error": { "type": "string" },
+        "sentAt": { "type": "string" }
+      },
+      "required": ["id", "receiptId", "receiptNumber", "clientName", "recipientPhone", "status", "message", "sentAt"]
+    },
+    "SparePart": {
+      "title": "SparePart",
+      "description": "Spare parts stock catalog details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "marketPrice": { "type": "number" },
+        "code": { "type": "string" },
+        "brand": { "type": "string" },
+        "description": { "type": "string" },
+        "stock": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "condition": { "type": "string" }
+      },
+      "required": ["id", "name", "category", "marketPrice", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial cash flow transaction entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "companyId": { "type": "string" },
+        "type": { "type": "string" },
+        "amount": { "type": "number" },
+        "date": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "referenceType": { "type": "string" }
+      },
+      "required": ["id", "companyId", "type", "amount", "date", "category", "description", "paymentMethod", "status", "createdAt"]
+    },
+    "TechnicalVisit": {
+      "title": "TechnicalVisit",
+      "description": "Technical field visit details scheduled for clients",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "companyId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientPhone": { "type": "string" },
+        "clientAddress": { "type": "string" },
+        "date": { "type": "string" },
+        "timePeriod": { "type": "string" },
+        "scheduledTime": { "type": "string" },
+        "equipment": { "type": "string" },
+        "defect": { "type": "string" },
+        "diagnosis": { "type": "string" },
+        "employeeId": { "type": "string" },
+        "employeeName": { "type": "string" },
+        "status": { "type": "string" },
+        "fee": { "type": "number" },
+        "observations": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "isWarrantyReturn": { "type": "boolean" },
+        "originalReceiptId": { "type": "string" },
+        "originalReceiptNumber": { "type": "string" },
+        "deleted": { "type": "boolean" },
+        "deletedAt": { "type": "string" }
+      },
+      "required": ["id", "companyId", "clientId", "clientName", "clientPhone", "clientAddress", "date", "timePeriod", "status", "createdAt"]
+    },
+    "MessageAPIConfig": {
+      "title": "MessageAPIConfig",
+      "description": "Configuration for the messaging and WhatsApp APIs",
+      "type": "object",
+      "properties": {
+        "provider": { "type": "string" },
+        "apiUrl": { "type": "string" },
+        "apiToken": { "type": "string" },
+        "instanceName": { "type": "string" },
+        "twilioAccountSid": { "type": "string" },
+        "twilioAuthToken": { "type": "string" },
+        "twilioFromNumber": { "type": "string" },
+        "customTemplate": { "type": "string" },
+        "customTemplateBudget": { "type": "string" },
+        "employeeCanScheduleVisits": { "type": "boolean" },
+        "employeeCanDeleteVisits": { "type": "boolean" },
+        "maxVisitDistanceKm": { "type": "number" },
+        "companyAddressForDistance": { "type": "string" }
+      },
+      "required": ["provider", "apiUrl", "apiToken", "customTemplate"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "General settings and dynamic configurations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "activeProductionUrl": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "companies": {
+      "schema": "Company",
+      "description": "Business or provider profiles"
+    },
+    "clients": {
+      "schema": "Client",
+      "description": "Customer accounts and details"
+    },
+    "receipts": {
+      "schema": "Receipt",
+      "description": "Receipts, service orders, budgets, and used sales documents"
+    },
+    "employees": {
+      "schema": "Employee",
+      "description": "Technicians and staff accounts"
+    },
+    "logs": {
+      "schema": "SendingLog",
+      "description": "Log records of API outbound notification messages"
+    },
+    "spare_parts": {
+      "schema": "SparePart",
+      "description": "Inventory spare parts catalog"
+    },
+    "transactions": {
+      "schema": "Transaction",
+      "description": "Financial cash flow ledger transaction items"
+    },
+    "technical_visits": {
+      "schema": "TechnicalVisit",
+      "description": "Scheduled technical visit records"
+    },
+    "apiConfig": {
+      "schema": "MessageAPIConfig",
+      "description": "Integration configurations for messaging platforms"
+    },
+    "settings": {
+      "schema": "AppSetting",
+      "description": "Dynamic app-wide settings and routing configurations"
+    }
+  }
+}

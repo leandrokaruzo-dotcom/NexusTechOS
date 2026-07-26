@@ -1,0 +1,234 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net - Default Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Primitives and Helpers ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        request.auth.token.keys().contains('email') && (
+          request.auth.token.email == 'leandro.karuzo@gmail.com' ||
+          request.auth.token.email == 'jesusleandrosilva78@gmail.com' ||
+          request.auth.token.email == 'jesus.leandro@mmeletro.com.br' ||
+          request.auth.token.email == 'max.aurelio@mmeletro.com.br' ||
+          request.auth.token.email == 'magno.junio@mmeletro.com.br' ||
+          request.auth.token.email.matches('.*karuzo.*') ||
+          request.auth.token.email.endsWith('@mmeletro.com.br') ||
+          request.auth.token.email.endsWith('@mmeletro.com')
+        )
+      );
+    }
+
+    function isTenantAdmin(tenantId) {
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/tenants/$(tenantId)/employees/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/tenants/$(tenantId)/employees/$(request.auth.uid)).data.accessRole == 'admin') ||
+        isSuperAdmin()
+      );
+    }
+
+    // Legacy fallback using isSuperAdmin
+    function isAdmin() {
+      return isSuperAdmin();
+    }
+
+    // --- Schema Validation Blueprints ---
+
+    function isValidCompany(data) {
+      return data.keys().hasAll(['id', 'name', 'document', 'phone', 'email', 'address', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.document is string && data.document.size() <= 50
+        && data.phone is string && data.phone.size() <= 50
+        && data.email is string && data.email.size() <= 100
+        && data.address is string && data.address.size() <= 300;
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['id', 'name', 'phone', 'email', 'address', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.phone is string && data.phone.size() <= 50
+        && data.email is string && data.email.size() <= 100
+        && data.address is string && data.address.size() <= 300;
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll(['id', 'receiptNumber', 'companyId', 'clientId', 'amount', 'date', 'description', 'paymentMethod', 'status', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.receiptNumber is string && data.receiptNumber.size() <= 50
+        && data.companyId is string && data.companyId.size() <= 128
+        && data.clientId is string && data.clientId.size() <= 128
+        && (data.amount is number || data.amount is int)
+        && data.date is string && data.date.size() <= 50
+        && data.description is string && data.description.size() <= 5000
+        && data.paymentMethod is string && data.paymentMethod.size() <= 50
+        && data.status is string && data.status.size() <= 50;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['id', 'name', 'phone', 'email', 'role', 'companyId', 'accessRole', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.phone is string && data.phone.size() <= 50
+        && data.email is string && data.email.size() <= 100
+        && data.role is string && data.role.size() <= 100
+        && data.companyId is string && data.companyId.size() <= 128
+        && data.accessRole is string && (data.accessRole == 'admin' || data.accessRole == 'employee');
+    }
+
+    function isValidSendingLog(data) {
+      return data.keys().hasAll(['id', 'receiptId', 'receiptNumber', 'clientName', 'recipientPhone', 'status', 'message', 'sentAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.receiptId is string && data.receiptId.size() <= 128
+        && data.receiptNumber is string && data.receiptNumber.size() <= 50
+        && data.clientName is string && data.clientName.size() <= 200
+        && data.recipientPhone is string && data.recipientPhone.size() <= 50
+        && data.status is string && data.status.size() <= 50
+        && data.message is string && data.message.size() <= 2000;
+    }
+
+    function isValidSparePart(data) {
+      return data.keys().hasAll(['id', 'name', 'category', 'marketPrice', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 200
+        && data.category is string && data.category.size() <= 100
+        && (data.marketPrice is number || data.marketPrice is int);
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['id', 'companyId', 'type', 'amount', 'date', 'category', 'description', 'paymentMethod', 'status', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.companyId is string && data.companyId.size() <= 128
+        && data.type is string && (data.type == 'income' || data.type == 'expense')
+        && (data.amount is number || data.amount is int)
+        && data.date is string && data.date.size() <= 50
+        && data.category is string && data.category.size() <= 100
+        && data.description is string && data.description.size() <= 1000
+        && data.paymentMethod is string && data.paymentMethod.size() <= 50
+        && data.status is string && data.status.size() <= 50;
+    }
+
+    function isValidTechnicalVisit(data) {
+      return data.keys().hasAll(['id', 'companyId', 'clientId', 'clientName', 'clientPhone', 'clientAddress', 'date', 'timePeriod', 'status', 'createdAt'])
+        && data.id is string && data.id.size() <= 128
+        && data.companyId is string && data.companyId.size() <= 128
+        && data.clientId is string && data.clientId.size() <= 128
+        && data.clientName is string && data.clientName.size() > 0 && data.clientName.size() <= 200
+        && data.clientPhone is string && data.clientPhone.size() <= 50
+        && data.clientAddress is string && data.clientAddress.size() <= 300
+        && data.date is string && data.date.size() <= 50
+        && data.timePeriod is string && data.timePeriod.size() <= 50
+        && data.status is string && data.status.size() <= 50;
+    }
+
+    function isValidMessageAPIConfig(data) {
+      return data.keys().hasAll(['provider', 'apiUrl', 'apiToken', 'customTemplate'])
+        && data.provider is string && data.provider.size() <= 50
+        && data.apiUrl is string && data.apiUrl.size() <= 500
+        && data.apiToken is string && data.apiToken.size() <= 500
+        && data.customTemplate is string && data.customTemplate.size() <= 2000;
+    }
+
+    function isValidAppSetting(data) {
+      return (!data.keys().contains('id') || (data.id is string && data.id.size() <= 128))
+        && (!data.keys().contains('activeProductionUrl') || (data.activeProductionUrl is string && data.activeProductionUrl.size() <= 500))
+        && (!data.keys().contains('updatedAt') || (data.updatedAt is string && data.updatedAt.size() <= 100));
+    }
+
+
+    // --- Tenant Collection Hierarchies (`tenants/{tenantId}/...`) ---
+
+    match /tenants/{tenantId} {
+      allow read, write: if true;
+
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
+    }
+
+
+    // --- Global / Platform Root Collections ---
+
+    // 1. Companies (SaaS Tenants Global Directory)
+    match /companies/{companyId} {
+      allow read, write: if true;
+
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
+    }
+
+    // 2. Legacy root collections for smooth migration
+    match /clients/{clientId} {
+      allow read, write: if true;
+    }
+
+    match /receipts/{receiptId} {
+      allow read, write: if true;
+    }
+
+    match /employees/{employeeId} {
+      allow read, write: if true;
+    }
+
+    match /logs/{logId} {
+      allow read, write: if true;
+    }
+
+    match /spare_parts/{partId} {
+      allow read, write: if true;
+    }
+
+    match /transactions/{transactionId} {
+      allow read, write: if true;
+    }
+
+    match /technical_visits/{visitId} {
+      allow read, write: if true;
+    }
+
+    match /real_cases/{caseId} {
+      allow read, write: if true;
+    }
+
+    match /auto_suggestions/{suggestionId} {
+      allow read, write: if true;
+    }
+
+    // 9. API Configuration
+    match /apiConfig/{configId} {
+      allow read, write: if true;
+    }
+
+    // 10. Settings (Allows public read and write)
+    match /settings/{settingId} {
+      allow read, write: if true;
+    }
+  }
+}
