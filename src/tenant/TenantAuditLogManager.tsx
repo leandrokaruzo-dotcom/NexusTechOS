@@ -99,13 +99,13 @@ export default function TenantAuditLogManager({
       const query = searchQuery.toLowerCase();
       result = result.filter(
         (l) =>
-          l.userName.toLowerCase().includes(query) ||
-          l.userRole.toLowerCase().includes(query) ||
-          l.description.toLowerCase().includes(query) ||
+          (l.userName || '').toLowerCase().includes(query) ||
+          (l.userRole || '').toLowerCase().includes(query) ||
+          (l.description || '').toLowerCase().includes(query) ||
           (l.affectedRecord && l.affectedRecord.toLowerCase().includes(query)) ||
           (l.ipAddress && l.ipAddress.toLowerCase().includes(query)) ||
-          l.action.toLowerCase().includes(query) ||
-          l.module.toLowerCase().includes(query)
+          (l.action || '').toLowerCase().includes(query) ||
+          (l.module || '').toLowerCase().includes(query)
       );
     }
 
@@ -325,7 +325,7 @@ export default function TenantAuditLogManager({
               <option value="Financeiro & Caixa">Financeiro & Caixa</option>
               <option value="Clientes">Clientes</option>
               <option value="Estoque & Peças">Estoque & Peças</option>
-              <option value="Biblioteca Técnica">Biblioteca Técnica</option>
+              <option value="Meu Acervo">Meu Acervo</option>
               <option value="Configurações do Tenant">Configurações</option>
               <option value="Sistema">Sistema</option>
             </select>

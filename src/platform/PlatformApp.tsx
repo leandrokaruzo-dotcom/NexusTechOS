@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../contexts/AppContext';
+import { useAuth } from '../contexts/AuthContext';
+import NexusTechLogin from '../components/NexusTechLogin';
 import PlatformSidebar from './PlatformSidebar';
 import PlatformViewDispatcher from './PlatformViewDispatcher';
+import ProtectedPlatformRoute from './ProtectedPlatformRoute';
 import UniversalSearchModal from '../components/UniversalSearchModal';
 import { Search, Sun, Moon, Sparkles, CheckCircle, AlertCircle, X } from 'lucide-react';
 
 export default function PlatformApp() {
+  const { isAuthenticated, session } = useAuth();
   const {
     currentView, setCurrentView,
     userRole,
@@ -13,6 +17,10 @@ export default function PlatformApp() {
     notification, setNotification,
     clients, receipts, spareParts, setEditingReceipt
   } = useApp();
+
+  if (!isAuthenticated || !session.active || !session.authenticated) {
+    return <NexusTechLogin />;
+  }
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
 
@@ -62,22 +70,24 @@ export default function PlatformApp() {
         
         {/* Platform Header */}
         <header className="hidden md:flex items-center justify-between px-8 py-4 bg-white/75 dark:bg-[#121214]/75 backdrop-blur-md border-b border-slate-200/60 dark:border-zinc-800/80 sticky top-0 z-30 transition-colors duration-150">
-          <div>
-            <h1 className="text-lg font-extrabold tracking-tight text-slate-800 dark:text-zinc-100">
-              {currentView === 'saas_companies' ? 'Central de Empresas & Tenants' :
-               currentView === 'saas_plans' ? 'Planos, Licenças & Cobranças' :
-               currentView === 'saas_users' ? 'Gestão de Usuários Globais' :
-               currentView === 'saas_marketplace' ? 'Marketplace Global' :
-               currentView === 'saas_audit' ? 'Auditoria & Logs Globais' :
-               currentView === 'saas_monitoring' ? 'Monitoramento & Saúde' :
-               currentView === 'saas_bi' ? 'Business Intelligence Global' :
-               currentView === 'saas_integrations' ? 'Integrações Globais' :
-               currentView === 'saas_updates' ? 'Release Center' :
-               currentView === 'saas_validation' ? 'Validação E2E de Plataforma' : 'Platform Core — NexusTech OS'}
-            </h1>
-            <p className="text-[10px] text-indigo-500 font-bold uppercase tracking-wider">
-              NexusTech OS • Gestão Global de Plataforma SaaS
-            </p>
+          <div className="flex items-center space-x-4">
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-slate-800 dark:text-zinc-100">
+                {currentView === 'saas_companies' ? 'Central de Empresas & Tenants' :
+                 currentView === 'saas_plans' ? 'Planos, Licenças & Cobranças' :
+                 currentView === 'saas_users' ? 'Gestão de Usuários Globais' :
+                 currentView === 'saas_marketplace' ? 'Marketplace Global' :
+                 currentView === 'saas_audit' ? 'Auditoria & Logs Globais' :
+                 currentView === 'saas_monitoring' ? 'Monitoramento & Saúde' :
+                 currentView === 'saas_bi' ? 'Business Intelligence Global' :
+                 currentView === 'saas_integrations' ? 'Integrações Globais' :
+                 currentView === 'saas_updates' ? 'Release Center' :
+                 currentView === 'saas_validation' ? 'Validação E2E de Plataforma' : 'Platform Core — NexusTech OS'}
+              </h1>
+              <p className="text-[10px] text-indigo-500 font-semibold uppercase tracking-wider">
+                NexusTech OS • Gestão Global de Plataforma SaaS
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center space-x-6">
@@ -117,7 +127,9 @@ export default function PlatformApp() {
 
         {/* Main Platform Panel */}
         <main className="flex-1 p-4 sm:p-6 md:p-8 pb-24 md:pb-8 overflow-y-auto max-w-full">
-          <PlatformViewDispatcher />
+          <ProtectedPlatformRoute>
+            <PlatformViewDispatcher />
+          </ProtectedPlatformRoute>
         </main>
       </div>
 

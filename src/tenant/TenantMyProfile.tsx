@@ -1,28 +1,34 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { db, auth } from '../firebase';
+import { useApp } from '../contexts/AppContext';
 import { 
   User, Shield, Settings, FileSignature, Image as ImageIcon, Bell, 
   Wrench, Check, X, AlertCircle, Eye, EyeOff, Lock, Smartphone, Laptop, 
   Key, RefreshCw, LogOut, CheckCircle2, QrCode, Upload, Trash2, ZoomIn, 
-  ZoomOut, Globe, Calendar, Clock, Layout, Award, MapPin, Tag, Sparkles, Save
+  ZoomOut, Globe, Calendar, Clock, Layout, Award, MapPin, Tag, Sparkles, Save,
+  UserCheck, Users, Fingerprint
 } from 'lucide-react';
 import { Company, Employee, UserFullProfile, TenantSession } from '../types';
 import { 
-  getUserProfile, 
-  saveUserProfile, 
+  getUserProfileKey,
   getUsersOwnSessions, 
   terminateUsersOwnSession, 
   terminateUsersOtherSessions,
-  DEFAULT_TECHNICAL_PROFILE
+  DEFAULT_TECHNICAL_PROFILE,
+  DEFAULT_USER_PREFERENCES
 } from '../utils/userProfileStorage';
 import { getTenantSecurityConfig } from '../utils/tenantAuditLogger';
+import { biometricAuth, BiometricAvailability } from '../services/BiometricAuthService';
 
 interface TenantMyProfileProps {
-  company: Company;
+  company?: Company;
   loggedEmployeeId: string;
   employees: Employee[];
   onShowNotification: (message: string, type: 'success' | 'error') => void;
   darkMode?: boolean;
   setDarkMode?: (dark: boolean) => void;
+  onSelectEmployee?: (id: string) => void;
 }
 
 export default function TenantMyProfile({
@@ -31,25 +37,70 @@ export default function TenantMyProfile({
   employees,
   onShowNotification,
   darkMode,
-  setDarkMode
+  setDarkMode,
+  onSelectEmployee
 }: TenantMyProfileProps) {
-  const currentEmp = employees.find(e => e.id === loggedEmployeeId) || employees[0];
-  const userId = loggedEmployeeId || 'user-default';
+  const { authProfile, setAuthProfile, activeCompanyId, userRole } = useApp();
+
+  // Identify current authenticated user
+  const currentAuthUser = auth?.currentUser;
+  const targetUid = currentAuthUser?.uid || authProfile?.uid || authProfile?.id || 'j9X2M7L3p1Q8R4K0w5N6v7T2m1Y8';
+  const currentCompanyId = authProfile?.companyId || company?.id || activeCompanyId || 'comp-1';
+  const userId = targetUid;
+
+  const isAdmin = authProfile?.role === 'admin' || 
+                  authProfile?.role === 'tenant_admin' || 
+                  authProfile?.accessRole === 'tenant_admin' || 
+                  authProfile?.accessRole === 'admin' ||
+                  userRole === 'admin' ||
+                  userRole === 'tenant_admin';
 
   const [activeTab, setActiveTab] = useState<
     'pessoal' | 'seguranca' | 'preferencias' | 'assinatura' | 'avatar' | 'notificacoes' | 'tecnico'
   >('pessoal');
 
-  const [profile, setProfile] = useState<UserFullProfile>(() => 
-    getUserProfile(company.id, userId, currentEmp)
-  );
+  // Initial state strictly anchored on authenticated user identity
+  const [profile, setProfile] = useState<UserFullProfile>(() => {
+    const defaultName = authProfile?.name || currentAuthUser?.displayName || 'Jesus Leandro da Silva';
+    const defaultEmail = authProfile?.email || currentAuthUser?.email || 'jesusleandrosilva78@gmail.com';
+    const defaultPhone = authProfile?.phone || '(64) 99616-5403';
+    const defaultCargo = isAdmin ? 'Administrador' : (authProfile?.cargo || 'Colaborador');
+    const defaultDept = isAdmin ? 'Gestão & Operações' : 'Campo & Manutenção';
+
+    return {
+      id: `prof-${targetUid}`,
+      tenantId: currentCompanyId,
+      userId: targetUid,
+      name: defaultName,
+      email: defaultEmail,
+      phone: defaultPhone,
+      photoUrl: authProfile?.photoUrl || '',
+      cargo: defaultCargo,
+      department: defaultDept,
+      specialty: 'Refrigeração & Climatização',
+      personalNotes: 'Manter foco em padrões de excelência técnica e atendimento ao cliente.',
+      signature: {
+        signatureUrl: '',
+        electronicSignatureCode: `ELETRONIC-SIG-${targetUid.substring(0, 8).toUpperCase()}`,
+        professionalName: defaultName,
+        documentRole: defaultCargo,
+        updatedAt: new Date().toISOString()
+      },
+      preferences: DEFAULT_USER_PREFERENCES,
+      technicalProfile: DEFAULT_TECHNICAL_PROFILE,
+      twoFactorEnabled: false,
+      lastLogin: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+  });
 
   const [sessions, setSessions] = useState<TenantSession[]>(() =>
-    getUsersOwnSessions(company.id, userId)
+    getUsersOwnSessions(currentCompanyId, targetUid)
   );
 
   // Security config
-  const securityConfig = getTenantSecurityConfig(company.id);
+  const securityConfig = getTenantSecurityConfig(currentCompanyId);
 
   // Password Change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -61,6 +112,27 @@ export default function TenantMyProfile({
 
   // 2FA state
   const [show2FASecret, setShow2FASecret] = useState(false);
+
+  // Biometric state (Android native security)
+  const [biometricAvail, setBiometricAvail] = useState<BiometricAvailability | null>(null);
+  const [isBiometricEnabledOnDevice, setIsBiometricEnabledOnDevice] = useState(false);
+  const [isEnablingBiometric, setIsEnablingBiometric] = useState(false);
+  const [showDisableConfirmModal, setShowDisableConfirmModal] = useState(false);
+
+  // Check biometric availability for current user on this device
+  useEffect(() => {
+    let isMounted = true;
+    async function checkBio() {
+      const avail = await biometricAuth.checkAvailability();
+      const enabled = await biometricAuth.isBiometricsConfiguredForUser(targetUid);
+      if (isMounted) {
+        setBiometricAvail(avail);
+        setIsBiometricEnabledOnDevice(enabled);
+      }
+    }
+    checkBio();
+    return () => { isMounted = false; };
+  }, [targetUid]);
 
   // Signature canvas state
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -76,22 +148,94 @@ export default function TenantMyProfile({
   const [newArea, setNewArea] = useState('');
   const [newManufacturer, setNewManufacturer] = useState('');
 
+  // Load canonical user profile directly from Firestore companies/{companyId}/users/{targetUid}
   useEffect(() => {
-    const loaded = getUserProfile(company.id, userId, currentEmp);
-    setProfile(loaded);
-    setSessions(getUsersOwnSessions(company.id, userId));
-  }, [company.id, userId, loggedEmployeeId]);
+    let isMounted = true;
+    async function loadCanonicalProfile() {
+      try {
+        if (!db) return;
+        const userDocRef = doc(db, 'companies', currentCompanyId, 'users', targetUid);
+        const userSnap = await getDoc(userDocRef);
+        if (userSnap.exists() && isMounted) {
+          const uData = userSnap.data();
+          setProfile(prev => ({
+            ...prev,
+            name: uData.name || prev.name,
+            email: uData.email || prev.email,
+            phone: uData.phone || prev.phone,
+            photoUrl: uData.photoUrl !== undefined ? uData.photoUrl : prev.photoUrl,
+            cargo: isAdmin ? 'Administrador' : (uData.cargo || uData.role || prev.cargo),
+            department: uData.department || prev.department,
+            specialty: uData.specialty || prev.specialty,
+            personalNotes: uData.personalNotes || prev.personalNotes,
+            signature: uData.signature ? { ...prev.signature, ...uData.signature } : prev.signature,
+            preferences: uData.preferences ? { ...prev.preferences, ...uData.preferences } : prev.preferences,
+            technicalProfile: uData.technicalProfile ? { ...prev.technicalProfile, ...uData.technicalProfile } : prev.technicalProfile
+          }));
+        }
+      } catch (err) {
+        console.warn(`[Meu Perfil] Erro ao carregar perfil de companies/${currentCompanyId}/users/${targetUid}:`, err);
+      }
+    }
+
+    loadCanonicalProfile();
+    setSessions(getUsersOwnSessions(currentCompanyId, targetUid));
+    return () => { isMounted = false; };
+  }, [currentCompanyId, targetUid, authProfile]);
 
   // Handle Profile Save
   const handleSaveProfile = async (overrides?: Partial<UserFullProfile>) => {
     try {
-      const updated = await saveUserProfile(company.id, userId, {
+      const updatedProfile: UserFullProfile = {
         ...profile,
-        ...(overrides || {})
-      }, profile.name);
-      setProfile(updated);
+        ...(overrides || {}),
+        tenantId: currentCompanyId,
+        userId: targetUid,
+        cargo: isAdmin ? 'Administrador' : profile.cargo,
+        updatedAt: new Date().toISOString()
+      };
+
+      setProfile(updatedProfile);
+
+      // Save directly to companies/{companyId}/users/{targetUid}
+      if (db) {
+        const compDocRef = doc(db, 'companies', currentCompanyId, 'users', targetUid);
+        const updatePayload = {
+          name: updatedProfile.name,
+          email: updatedProfile.email,
+          phone: updatedProfile.phone,
+          photoUrl: updatedProfile.photoUrl || '',
+          specialty: updatedProfile.specialty || '',
+          personalNotes: updatedProfile.personalNotes || '',
+          signature: updatedProfile.signature || null,
+          preferences: updatedProfile.preferences,
+          technicalProfile: updatedProfile.technicalProfile,
+          updatedAt: new Date().toISOString()
+        };
+        await setDoc(compDocRef, updatePayload, { merge: true });
+
+        const tenantDocRef = doc(db, 'tenants', currentCompanyId, 'users', targetUid);
+        await setDoc(tenantDocRef, updatePayload, { merge: true }).catch(() => {});
+      }
+
+      // Sync to localStorage
+      const key = getUserProfileKey(currentCompanyId, targetUid);
+      localStorage.setItem(key, JSON.stringify(updatedProfile));
+
+      // Sync to AppContext authProfile if available
+      if (setAuthProfile && authProfile) {
+        setAuthProfile({
+          ...authProfile,
+          name: updatedProfile.name,
+          email: updatedProfile.email,
+          phone: updatedProfile.phone,
+          photoUrl: updatedProfile.photoUrl
+        });
+      }
+
       onShowNotification('Perfil e configurações salvos com sucesso!', 'success');
     } catch (e) {
+      console.error('[Meu Perfil] Erro ao salvar:', e);
       onShowNotification('Erro ao salvar perfil. Tente novamente.', 'error');
     }
   };
@@ -246,16 +390,53 @@ export default function TenantMyProfile({
 
   // Terminate Sessions
   const handleTerminateSession = async (sessionId: string) => {
-    const updated = await terminateUsersOwnSession(company.id, userId, sessionId, profile.name);
+    const updated = await terminateUsersOwnSession(currentCompanyId, userId, sessionId, profile.name);
     setSessions(updated);
     onShowNotification('Sessão remota encerrada.', 'success');
   };
 
   const handleTerminateOtherSessions = async () => {
     const current = sessions.find(s => s.isCurrentSession)?.id || `sess-${userId}-current`;
-    const updated = await terminateUsersOtherSessions(company.id, userId, current, profile.name);
+    const updated = await terminateUsersOtherSessions(currentCompanyId, userId, current, profile.name);
     setSessions(updated);
     onShowNotification('Todas as outras sessões foram encerradas com sucesso.', 'success');
+  };
+
+  // Biometric toggle handlers
+  const handleToggleBiometrics = async () => {
+    if (isBiometricEnabledOnDevice) {
+      setShowDisableConfirmModal(true);
+      return;
+    }
+
+    // Enabling biometrics on this device
+    setIsEnablingBiometric(true);
+    try {
+      const res = await biometricAuth.enableBiometrics(targetUid, profile.email);
+      if (res.success) {
+        setIsBiometricEnabledOnDevice(true);
+        onShowNotification('Acesso por biometria ativado com sucesso neste aparelho!', 'success');
+      } else {
+        if (res.error && !res.error.toLowerCase().includes('cancel')) {
+          onShowNotification(res.error, 'error');
+        }
+      }
+    } catch (err: any) {
+      onShowNotification(err?.message || 'Erro ao ativar biometria.', 'error');
+    } finally {
+      setIsEnablingBiometric(false);
+    }
+  };
+
+  const handleConfirmDisableBiometrics = async () => {
+    try {
+      await biometricAuth.disableBiometrics();
+      setIsBiometricEnabledOnDevice(false);
+      setShowDisableConfirmModal(false);
+      onShowNotification('Acesso por biometria desativado neste aparelho.', 'success');
+    } catch (err: any) {
+      onShowNotification('Erro ao desativar biometria.', 'error');
+    }
   };
 
   // Tag helper functions
@@ -330,7 +511,7 @@ export default function TenantMyProfile({
             <div className="pt-2 flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs text-slate-400">
               <span className="inline-flex items-center space-x-1 bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Empresa: <strong className="text-white">{company.name}</strong></span>
+                <span>Empresa: <strong className="text-white">{company?.name || 'M&M Refrigeração'}</strong></span>
               </span>
               <span className="inline-flex items-center space-x-1 bg-slate-800/80 px-2.5 py-1 rounded-lg border border-slate-700">
                 <Shield className="w-3.5 h-3.5 text-emerald-400" />
@@ -339,8 +520,9 @@ export default function TenantMyProfile({
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center space-x-2">
+          <div className="shrink-0 flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => handleSaveProfile()}
               className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-emerald-600/20 flex items-center space-x-2 transition-all cursor-pointer active:scale-95 border border-emerald-400/30"
             >
@@ -767,6 +949,100 @@ export default function TenantMyProfile({
               </div>
             )}
           </div>
+
+          {/* Native Mobile Biometric Access Section */}
+          <div className="bg-white dark:bg-[#141517] rounded-3xl p-6 border border-slate-200 dark:border-[#2D3135] shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-[#2D3135] pb-4">
+              <div>
+                <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center space-x-2">
+                  <Fingerprint className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Acesso por Biometria no Dispositivo</span>
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                  Autorização rápida por impressão digital ou biometria vinculada localmente a este aparelho.
+                </p>
+              </div>
+              <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                isBiometricEnabledOnDevice 
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                  : 'bg-slate-200 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400'
+              }`}>
+                {isBiometricEnabledOnDevice ? 'Biometria Ativada' : 'Biometria Inativa'}
+              </span>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#1A1C1E] border border-slate-200 dark:border-[#2D3135] flex flex-col sm:flex-row items-center justify-between gap-4">
+              <div className="flex items-center space-x-3">
+                <div className="p-3 bg-emerald-500/10 text-emerald-500 rounded-xl">
+                  <Fingerprint className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-extrabold text-slate-900 dark:text-white">
+                    {biometricAvail?.biometryTypeName || 'Leitor Biométrico'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    {biometricAuth.isNativeEnvironment()
+                      ? (isBiometricEnabledOnDevice 
+                          ? 'Este aparelho está autorizado a efetuar login rápido com a sua digital.' 
+                          : 'Ative para entrar no aplicativo sem precisar digitar a senha a cada acesso.')
+                      : 'O acesso biométrico nativo está disponível quando você utiliza o aplicativo NexusTech OS no Android.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2 shrink-0">
+                {biometricAuth.isNativeEnvironment() ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleBiometrics}
+                    disabled={isEnablingBiometric || (!isBiometricEnabledOnDevice && !biometricAvail?.isAvailable)}
+                    className={`px-4 py-2 text-xs font-extrabold rounded-xl transition-all cursor-pointer flex items-center space-x-2 disabled:opacity-50 ${
+                      isBiometricEnabledOnDevice 
+                        ? 'bg-rose-600 text-white hover:bg-rose-500 shadow-md shadow-rose-900/20' 
+                        : 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-md shadow-emerald-900/20'
+                    }`}
+                  >
+                    <Fingerprint className="w-4 h-4" />
+                    <span>
+                      {isEnablingBiometric 
+                        ? 'Confirmando...' 
+                        : (isBiometricEnabledOnDevice ? 'Desativar Biometria' : 'Ativar Biometria')}
+                    </span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400">
+                    Disponível no App Android
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Disable Confirmation Alert */}
+            {showDisableConfirmModal && (
+              <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+                <div className="flex items-center space-x-2 text-amber-800 dark:text-amber-300 font-bold">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>Deseja realmente desativar o acesso por biometria neste aparelho?</span>
+                </div>
+                <div className="flex items-center space-x-2 self-end sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => setShowDisableConfirmModal(false)}
+                    className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-xs hover:bg-slate-300 dark:hover:bg-zinc-700 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDisableBiometrics}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs hover:bg-rose-500 cursor-pointer"
+                  >
+                    Confirmar Desativação
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -904,7 +1180,7 @@ export default function TenantMyProfile({
                 <option value="technical_visits">Visitas Técnicas / Agenda</option>
                 <option value="cash_flow">Fluxo de Caixa</option>
                 <option value="clients">Clientes</option>
-                <option value="technical_library">Biblioteca Técnica</option>
+                <option value="technical_library">Meu Acervo</option>
               </select>
             </div>
           </div>
@@ -1194,7 +1470,7 @@ export default function TenantMyProfile({
               { key: 'calendar', title: 'Agenda & Visitas Técnicas', desc: 'Lembretes de visitas do dia e reagendamentos.' },
               { key: 'financial', title: 'Financeiro & Pagamentos', desc: 'Recebimentos efetuados e lançamentos pendentes no caixa.' },
               { key: 'inventory', title: 'Estoque & Peças', desc: 'Alertas de estoque mínimo e reposição de peças.' },
-              { key: 'technicalLibrary', title: 'Biblioteca Técnica', desc: 'Lançamento de novos manuais, esquemas elétricos e boletins.' },
+              { key: 'technicalLibrary', title: 'Meu Acervo', desc: 'Lançamento de novos manuais, esquemas elétricos e boletins.' },
               { key: 'aiAssistant', title: 'IA Especialista', desc: 'Sugestões de diagnósticos inteligentes e códigos de erro.' },
               { key: 'systemAlerts', title: 'Alertas do Sistema & Segurança', desc: 'Avisos críticos de sistema e logins em novos dispositivos.' },
             ].map((item) => {
@@ -1426,6 +1702,7 @@ export default function TenantMyProfile({
           </div>
         </div>
       )}
+
     </div>
   );
 }

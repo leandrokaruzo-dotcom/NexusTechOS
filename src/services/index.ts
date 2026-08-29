@@ -14,10 +14,6 @@ export * from './ExtensionEngineService';
 // Tenant Services
 export * from './ClientService';
 export * from './EmployeeService';
-export * from './EquipmentService';
-export * from './WorkOrderService';
-export * from './FinancialService';
-export * from './InventoryService';
 export * from './PartsService';
 export * from './ReceiptService';
 export * from './CashFlowService';
@@ -25,3 +21,7 @@ export * from './TechnicalVisitService';
 export * from './DiagnosticEngine';
 export * from './RealCaseService';
 export * from './SettingsService';
+export * from './GuidedDiagnosticService';
+export * from './OperationalLearningService';
+export * from './TechnicalQualityIntelligenceService';
+export * from './PcbDeterministicOcrEngine';

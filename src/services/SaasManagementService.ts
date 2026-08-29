@@ -9,9 +9,11 @@ import {
   SaasLicense,
   SaasBillingProfile,
   LicenseType,
-  BillingMode
+  BillingMode,
+  Company
 } from '../types';
-import { getStoredCompanies } from '../utils';
+import { getStoredCompanies, saveCompanies } from '../utils';
+import { generateCompanyInitialsLogoSvg } from '../helpers/appHelpers';
 
 const STORAGE_KEYS = {
   PLANS: 'techos_saas_plans_v58',
@@ -152,398 +154,20 @@ export const DEFAULT_SAAS_PLANS: SaasPlan[] = [
 ];
 
 // Seed initial Tenants with complete separation of Plan, License, and Billing
-const INITIAL_TENANTS: SaasTenantProfile[] = [
-  {
-    id: 'comp-1',
-    name: 'M&M Eletro Refrigeração',
-    document: '42.148.914/0001-44',
-    ownerEmail: 'contato@mmeletrorefrigeracao.com.br',
-    ownerName: 'Administração M&M',
-    ownerPhone: '+5562999998888',
-    status: 'active',
-    planId: 'professional',
-    license: {
-      id: 'lic_comp-1',
-      tenantId: 'comp-1',
-      type: 'commercial',
-      licenseKey: 'TOS-2026-MM-PROF-4214-X1',
-      issuedAt: '2026-01-10T10:00:00.000Z',
-      expiresAt: '2027-01-10T00:00:00.000Z',
-      isActive: true,
-      isChargesWaived: false,
-      preventExpirationBlock: false
-    },
-    billing: {
-      tenantId: 'comp-1',
-      mode: 'monthly',
-      priceMonthly: 499,
-      priceAnnual: 4990,
-      discountPercent: 0,
-      lastInvoiceAmount: 499.00,
-      paymentProvider: 'pix',
-      autoRenew: true,
-      status: 'active'
-    },
-    subscription: {
-      tenantId: 'comp-1',
-      tenantName: 'M&M Eletro Refrigeração',
-      planId: 'professional',
-      status: 'active',
-      billingCycle: 'monthly',
-      currentPeriodStart: '2026-01-01T00:00:00.000Z',
-      currentPeriodEnd: '2027-01-01T00:00:00.000Z',
-      licenseKey: 'TOS-2026-MM-PROF-4214-X1',
-      paymentProvider: 'pix',
-      autoRenew: true,
-      lastInvoiceAmount: 499.00
-    },
-    usage: {
-      tenantId: 'comp-1',
-      currentUsersCount: 4,
-      currentTechsCount: 3,
-      storageUsedMb: 4200,
-      aiRequestsThisMonth: 850,
-      apiCallsToday: 410,
-      activeMobileDevices: 3,
-      activeIntegrationsCount: 2,
-      lastUpdated: new Date().toISOString()
-    },
-    primaryColor: '#10b981',
-    secondaryColor: '#0f172a',
-    createdAt: '2026-01-10T10:00:00.000Z'
-  },
-  {
-    id: 'tenant_001',
-    name: 'Eletro Refrigeração SP Ltda',
-    document: '12.345.678/0001-90',
-    ownerEmail: 'contato@eletrosp.com.br',
-    ownerName: 'Roberto Silva',
-    ownerPhone: '(11) 98877-6655',
-    status: 'active',
-    planId: 'business',
-    license: {
-      id: 'lic_001',
-      tenantId: 'tenant_001',
-      type: 'commercial',
-      licenseKey: 'TOS-2026-SP88-BUSN-9941-X7',
-      issuedAt: '2025-01-15T10:00:00.000Z',
-      expiresAt: '2026-08-01T00:00:00.000Z',
-      isActive: true,
-      isChargesWaived: false,
-      preventExpirationBlock: false
-    },
-    billing: {
-      tenantId: 'tenant_001',
-      mode: 'monthly',
-      priceMonthly: 990,
-      priceAnnual: 9900,
-      discountPercent: 0,
-      lastInvoiceAmount: 990.00,
-      paymentProvider: 'stripe',
-      autoRenew: true,
-      status: 'active'
-    },
-    subscription: {
-      tenantId: 'tenant_001',
-      tenantName: 'Eletro Refrigeração SP Ltda',
-      planId: 'business',
-      status: 'active',
-      billingCycle: 'monthly',
-      currentPeriodStart: '2026-07-01T00:00:00.000Z',
-      currentPeriodEnd: '2026-08-01T00:00:00.000Z',
-      licenseKey: 'TOS-2026-SP88-BUSN-9941-X7',
-      paymentProvider: 'stripe',
-      autoRenew: true,
-      lastInvoiceAmount: 990.00
-    },
-    usage: {
-      tenantId: 'tenant_001',
-      currentUsersCount: 14,
-      currentTechsCount: 18,
-      storageUsedMb: 48200,
-      aiRequestsThisMonth: 6420,
-      apiCallsToday: 3210,
-      activeMobileDevices: 18,
-      activeIntegrationsCount: 6,
-      lastUpdated: new Date().toISOString()
-    },
-    customDomain: 'atendimento.eletrosp.com.br',
-    customDomainVerified: true,
-    primaryColor: '#0284c7',
-    secondaryColor: '#0f172a',
-    createdAt: '2025-01-15T10:00:00.000Z',
-    isWhiteLabelEnabled: true
-  },
-  {
-    id: 'tenant_002',
-    name: 'ClimaTech Refrigeração Sul',
-    document: '98.765.432/0001-10',
-    ownerEmail: 'financeiro@climatechsul.com.br',
-    ownerName: 'Juliana Mendes',
-    ownerPhone: '(41) 99123-4567',
-    status: 'active',
-    planId: 'professional',
-    license: {
-      id: 'lic_002',
-      tenantId: 'tenant_002',
-      type: 'commercial',
-      licenseKey: 'TOS-2026-SUL4-PROF-1120-K9',
-      issuedAt: '2025-05-10T14:30:00.000Z',
-      expiresAt: '2027-01-01T00:00:00.000Z',
-      isActive: true,
-      isChargesWaived: false,
-      preventExpirationBlock: false
-    },
-    billing: {
-      tenantId: 'tenant_002',
-      mode: 'annual',
-      priceMonthly: 499,
-      priceAnnual: 4491,
-      discountPercent: 10,
-      appliedCoupon: 'START2026',
-      lastInvoiceAmount: 4491.00,
-      paymentProvider: 'mercadopago',
-      autoRenew: true,
-      status: 'active'
-    },
-    subscription: {
-      tenantId: 'tenant_002',
-      tenantName: 'ClimaTech Refrigeração Sul',
-      planId: 'professional',
-      status: 'active',
-      billingCycle: 'yearly',
-      currentPeriodStart: '2026-01-01T00:00:00.000Z',
-      currentPeriodEnd: '2027-01-01T00:00:00.000Z',
-      licenseKey: 'TOS-2026-SUL4-PROF-1120-K9',
-      paymentProvider: 'mercadopago',
-      autoRenew: true,
-      appliedCoupon: 'START2026',
-      discountPercent: 10,
-      lastInvoiceAmount: 4491.00
-    },
-    usage: {
-      tenantId: 'tenant_002',
-      currentUsersCount: 6,
-      currentTechsCount: 5,
-      storageUsedMb: 18400,
-      aiRequestsThisMonth: 1890,
-      apiCallsToday: 820,
-      activeMobileDevices: 5,
-      activeIntegrationsCount: 3,
-      lastUpdated: new Date().toISOString()
-    },
-    primaryColor: '#10b981',
-    secondaryColor: '#18181b',
-    createdAt: '2025-05-10T14:30:00.000Z'
-  },
-  {
-    id: 'tenant_003',
-    name: 'TechServiços Nordeste ME',
-    document: '45.112.890/0001-33',
-    ownerEmail: 'atendimento@techservicosne.com',
-    ownerName: 'Carlos Eduardo',
-    ownerPhone: '(81) 98765-1122',
-    status: 'trialing',
-    planId: 'starter',
-    license: {
-      id: 'lic_003',
-      tenantId: 'tenant_003',
-      type: 'trial',
-      licenseKey: 'TOS-2026-NE22-TRIAL-8812-Z1',
-      issuedAt: '2026-07-12T09:15:00.000Z',
-      expiresAt: '2026-08-12T00:00:00.000Z',
-      isActive: true
-    },
-    billing: {
-      tenantId: 'tenant_003',
-      mode: 'free',
-      priceMonthly: 0,
-      priceAnnual: 0,
-      discountPercent: 100,
-      lastInvoiceAmount: 0,
-      paymentProvider: 'pix',
-      autoRenew: true,
-      status: 'exempt'
-    },
-    subscription: {
-      tenantId: 'tenant_003',
-      tenantName: 'TechServiços Nordeste ME',
-      planId: 'starter',
-      status: 'trialing',
-      billingCycle: 'monthly',
-      currentPeriodStart: '2026-07-12T00:00:00.000Z',
-      currentPeriodEnd: '2026-07-26T00:00:00.000Z',
-      trialEnd: '2026-07-26T00:00:00.000Z',
-      licenseKey: 'TOS-2026-NE22-TRIAL-8812-Z1',
-      paymentProvider: 'pix',
-      autoRenew: true,
-      lastInvoiceAmount: 0
-    },
-    usage: {
-      tenantId: 'tenant_003',
-      currentUsersCount: 2,
-      currentTechsCount: 1,
-      storageUsedMb: 1200,
-      aiRequestsThisMonth: 140,
-      apiCallsToday: 85,
-      activeMobileDevices: 1,
-      activeIntegrationsCount: 1,
-      lastUpdated: new Date().toISOString()
-    },
-    createdAt: '2026-07-12T09:15:00.000Z'
-  },
-  {
-    id: 'tenant_005',
-    name: 'Rede Parceira Refrigeração Brasil',
-    document: '33.444.555/0001-88',
-    ownerEmail: 'parceiros@refrigeracaobrasil.com',
-    ownerName: 'Marcelo Arantes',
-    ownerPhone: '(21) 99777-1122',
-    status: 'active',
-    planId: 'business',
-    license: {
-      id: 'lic_005',
-      tenantId: 'tenant_005',
-      type: 'partner',
-      licenseKey: 'TOS-2026-PARC-BUSN-7711-PT',
-      issuedAt: '2026-02-01T10:00:00.000Z',
-      expiresAt: null,
-      isActive: true,
-      isChargesWaived: true,
-      preventExpirationBlock: true,
-      unrestrictedPlanFeatures: true,
-      isPartnerIdentified: true,
-      notes: 'Empresa Credenciada Parceira Estratégica'
-    },
-    billing: {
-      tenantId: 'tenant_005',
-      mode: 'free',
-      priceMonthly: 0,
-      priceAnnual: 0,
-      discountPercent: 100,
-      lastInvoiceAmount: 0,
-      paymentProvider: 'manual',
-      autoRenew: true,
-      status: 'exempt',
-      customBenefits: ['Isenção Total de Cobrança', 'Acesso Estratégico de Parceiro']
-    },
-    subscription: {
-      tenantId: 'tenant_005',
-      tenantName: 'Rede Parceira Refrigeração Brasil',
-      planId: 'business',
-      status: 'active',
-      billingCycle: 'monthly',
-      currentPeriodStart: '2026-02-01T00:00:00.000Z',
-      currentPeriodEnd: '2099-12-31T00:00:00.000Z',
-      licenseKey: 'TOS-2026-PARC-BUSN-7711-PT',
-      paymentProvider: 'manual',
-      autoRenew: true,
-      lastInvoiceAmount: 0
-    },
-    usage: {
-      tenantId: 'tenant_005',
-      currentUsersCount: 12,
-      currentTechsCount: 10,
-      storageUsedMb: 12500,
-      aiRequestsThisMonth: 3400,
-      apiCallsToday: 1100,
-      activeMobileDevices: 10,
-      activeIntegrationsCount: 4,
-      lastUpdated: new Date().toISOString()
-    },
-    primaryColor: '#8b5cf6',
-    secondaryColor: '#1e1b4b',
-    createdAt: '2026-02-01T10:00:00.000Z'
-  },
-  {
-    id: 'tenant_006',
-    name: 'TechOS Engenharia & P&D (Uso Interno)',
-    document: '00.000.000/0001-00',
-    ownerEmail: 'dev@techos.com.br',
-    ownerName: 'Diretoria de Tecnologia',
-    ownerPhone: '(11) 3000-0000',
-    status: 'active',
-    planId: 'enterprise',
-    license: {
-      id: 'lic_006',
-      tenantId: 'tenant_006',
-      type: 'internal',
-      licenseKey: 'TOS-2026-INTN-ENTP-0001-DEV',
-      issuedAt: '2025-01-01T00:00:00.000Z',
-      expiresAt: null,
-      isActive: true,
-      isChargesWaived: true,
-      preventExpirationBlock: true,
-      unrestrictedPlanFeatures: true,
-      isInternalCompany: true,
-      notes: 'Instância de Uso Interno e Testes da Desenvolvedora'
-    },
-    billing: {
-      tenantId: 'tenant_006',
-      mode: 'free',
-      priceMonthly: 0,
-      priceAnnual: 0,
-      discountPercent: 100,
-      lastInvoiceAmount: 0,
-      paymentProvider: 'manual',
-      autoRenew: true,
-      status: 'exempt',
-      customBenefits: ['Licença Interna Desenvolvedora', 'Recursos Enterprise Sem Vencimento']
-    },
-    subscription: {
-      tenantId: 'tenant_006',
-      tenantName: 'TechOS Engenharia & P&D (Uso Interno)',
-      planId: 'enterprise',
-      status: 'active',
-      billingCycle: 'yearly',
-      currentPeriodStart: '2025-01-01T00:00:00.000Z',
-      currentPeriodEnd: '2099-12-31T00:00:00.000Z',
-      licenseKey: 'TOS-2026-INTN-ENTP-0001-DEV',
-      paymentProvider: 'manual',
-      autoRenew: true,
-      lastInvoiceAmount: 0
-    },
-    usage: {
-      tenantId: 'tenant_006',
-      currentUsersCount: 25,
-      currentTechsCount: 15,
-      storageUsedMb: 98000,
-      aiRequestsThisMonth: 18500,
-      apiCallsToday: 12000,
-      activeMobileDevices: 15,
-      activeIntegrationsCount: 12,
-      lastUpdated: new Date().toISOString()
-    },
-    primaryColor: '#ec4899',
-    secondaryColor: '#831843',
-    createdAt: '2025-01-01T00:00:00.000Z'
-  }
-];
+const INITIAL_TENANTS: SaasTenantProfile[] = [];
 
 const INITIAL_INVOICES: SaasBillingInvoice[] = [
   {
-    id: 'inv_1001',
-    tenantId: 'tenant_001',
-    tenantName: 'Eletro Refrigeração SP Ltda',
-    amount: 990.00,
+    id: 'inv_1000',
+    tenantId: 'comp-1',
+    tenantName: 'M&M Eletro Refrigeração',
+    amount: 499.00,
     status: 'paid',
-    dueDate: '2026-07-01',
-    paidAt: '2026-07-01T10:14:00.000Z',
-    paymentMethod: 'Cartão de Crédito (Stripe)',
-    description: 'Assinatura Mensal - Plano Business',
-    receiptNumber: 'INV-2026-0701'
-  },
-  {
-    id: 'inv_1002',
-    tenantId: 'tenant_002',
-    tenantName: 'ClimaTech Refrigeração Sul',
-    amount: 4491.00,
-    status: 'paid',
-    dueDate: '2026-01-01',
-    paidAt: '2026-01-01T15:20:00.000Z',
-    paymentMethod: 'PIX Recorrente (MercadoPago)',
-    description: 'Assinatura Anual - Plano Professional (Cupom 10% OFF)',
-    receiptNumber: 'INV-2026-0101'
+    dueDate: '2026-01-10',
+    paidAt: '2026-01-10T10:00:00.000Z',
+    paymentMethod: 'PIX Recorrente',
+    description: 'Assinatura Mensal - Plano Professional',
+    receiptNumber: 'INV-2026-0001'
   }
 ];
 
@@ -614,7 +238,10 @@ export class SaasManagementService {
       console.warn('Error reading SaaS tenants from storage:', e);
     }
 
-    if (!tenants || tenants.length === 0) {
+    const fictitiousIds = ['tenant_001', 'tenant_002', 'tenant_003', 'tenant_004', 'tenant_005', 'tenant_006'];
+    tenants = (tenants || []).filter(t => !fictitiousIds.includes(t.id) && !t.id.startsWith('tenant_00'));
+
+    if (tenants.length === 0) {
       tenants = INITIAL_TENANTS;
     }
 
@@ -643,8 +270,10 @@ export class SaasManagementService {
               issuedAt: c.createdAt || new Date().toISOString(),
               expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
               isActive: true,
-              isChargesWaived: false,
-              preventExpirationBlock: false
+              isChargesWaived: (c.licenseType === 'partner' || c.isPartner || c.licenseType === 'internal'),
+              preventExpirationBlock: (c.licenseType === 'partner' || c.isPartner || c.licenseType === 'internal'),
+              isPartnerIdentified: (c.licenseType === 'partner' || c.isPartner),
+              isInternalCompany: (c.licenseType === 'internal')
             },
             billing: {
               tenantId: c.id,
@@ -981,7 +610,7 @@ export class SaasManagementService {
     const plans = this.getPlans();
     const selectedPlan = plans.find(p => p.id === data.planId) || plans[0];
 
-    const tenantId = 'tenant_' + Date.now();
+    const tenantId = 'comp_' + Date.now();
     const licenseType: LicenseType = data.licenseType || 'commercial';
     const billingMode: BillingMode = data.billingMode || (licenseType === 'trial' || licenseType === 'partner' || licenseType === 'internal' ? 'free' : 'monthly');
     const licenseKey = this.generateLicenseKey(tenantId, selectedPlan.id, licenseType);
@@ -1063,6 +692,30 @@ export class SaasManagementService {
 
     tenants.push(newTenant);
     this.saveTenants(tenants);
+    try {
+      const storedComps = getStoredCompanies();
+      if (!storedComps.some(c => c.id === tenantId || c.name === data.name)) {
+        storedComps.push({
+          id: tenantId,
+          name: data.name,
+          tradeName: data.name,
+          document: data.document,
+          phone: data.ownerPhone,
+          email: data.ownerEmail,
+          address: 'Sede Principal',
+          status: 'active',
+          plan: 'pro',
+          licenseType,
+          isPartner: licenseType === 'partner',
+          isInternalCompany: licenseType === 'internal',
+          isChargesWaived: licenseType === 'partner' || licenseType === 'internal',
+          createdAt: new Date().toISOString()
+        });
+        saveCompanies(storedComps);
+      }
+    } catch (e) {
+      console.warn('Error syncing new tenant to storedCompanies:', e);
+    }
 
     if (finalInvoicePrice > 0) {
       const invoices = this.getInvoices();
@@ -1091,6 +744,29 @@ export class SaasManagementService {
       'none',
       selectedPlan.name
     );
+
+    // Sync company to stored companies list for application branding & selection
+    try {
+      const storedCompanies = getStoredCompanies();
+      if (!storedCompanies.some(c => c.id === tenantId)) {
+        const brandCompany: Company = {
+          id: tenantId,
+          name: data.name,
+          tradeName: data.name,
+          document: data.document || '',
+          phone: data.ownerPhone || '',
+          email: data.ownerEmail || '',
+          address: '',
+          logoUrl: generateCompanyInitialsLogoSvg(data.name),
+          createdAt: new Date().toISOString(),
+          status: 'active',
+          plan: 'pro'
+        };
+        saveCompanies([...storedCompanies, brandCompany]);
+      }
+    } catch (err) {
+      console.warn('Erro ao sincronizar nova empresa tenant em storage:', err);
+    }
 
     return newTenant;
   }
@@ -1124,7 +800,17 @@ export class SaasManagementService {
     const fictitiousIds = ['tenant_001', 'tenant_002', 'tenant_003', 'tenant_004', 'tenant_005', 'tenant_006'];
     
     // Keep real active companies (comp-1 M&M, or user-created companies that don't match fictitious IDs)
-    const filtered = tenants.filter(t => !fictitiousIds.includes(t.id) && !t.id.startsWith('tenant_'));
+    localStorage.setItem('techos_saas_fictitious_cleaned_v2', 'true');
+    const filtered = tenants.filter(t => !fictitiousIds.includes(t.id) && !t.id.startsWith('tenant_00'));
+    try {
+      const storedComps = getStoredCompanies();
+      const cleanComps = storedComps.filter(c => !fictitiousIds.includes(c.id) && !c.id.startsWith('tenant_00'));
+      if (cleanComps.length !== storedComps.length) {
+        saveCompanies(cleanComps);
+      }
+    } catch (e) {
+      console.warn('Error syncing clean companies:', e);
+    }
     const deletedCount = tenants.length - filtered.length;
 
     this.saveTenants(filtered);
@@ -1234,6 +920,19 @@ export class SaasManagementService {
     }
 
     this.saveTenants(tenants);
+    try {
+      const storedComps = getStoredCompanies();
+      const compIdx = storedComps.findIndex(c => c.id === tenantId || c.name === tenant.name);
+      if (compIdx !== -1) {
+        storedComps[compIdx].licenseType = newType;
+        storedComps[compIdx].isPartner = newType === 'partner';
+        storedComps[compIdx].isInternalCompany = newType === 'internal';
+        storedComps[compIdx].isChargesWaived = newType === 'partner' || newType === 'internal';
+        saveCompanies(storedComps);
+      }
+    } catch (e) {
+      console.warn('Error syncing changeTenantLicense:', e);
+    }
 
     this.addAuditLog(
       tenantId,

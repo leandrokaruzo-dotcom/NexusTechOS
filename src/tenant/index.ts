@@ -4,6 +4,7 @@ export { default as TenantLayout } from './TenantLayout';
 export { default as TenantSidebar } from './TenantSidebar';
 export { default as TenantBottomNav } from './TenantBottomNav';
 export { default as TenantViewDispatcher } from './TenantViewDispatcher';
+export { default as ProtectedTenantRoute, TENANT_ROUTES } from './ProtectedTenantRoute';
 
 export { default as Dashboard } from '../components/Dashboard';
 export { default as Clients } from '../components/Clients';

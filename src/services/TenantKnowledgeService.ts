@@ -1,6 +1,30 @@
+import { 
+  collection, 
+  doc, 
+  getDocs, 
+  getDoc, 
+  setDoc, 
+  deleteDoc, 
+  query, 
+  orderBy 
+} from 'firebase/firestore';
+import { db } from '../firebase';
 import { KnowledgeDocument, KnowledgeCategory, KnowledgeQueryFilter, NexusTechAiQueryResult } from '../types/knowledge';
+import { saveStoredDocumentFile, getStoredDocumentFile, deleteStoredDocumentFile, verifyStoredDocumentFile, saveAndConfirmStoredDocumentFile } from '../utils/documentFileStorage';
+import { getGlobalDocuments } from './GlobalKnowledgeService';
+import { documentSyncEngine } from './DocumentSyncEngine';
 
 const STORAGE_KEY_PREFIX = 'nexustech_knowledge_v1_tenant_';
+
+export function getTenantCollectionRef(tenantId: string) {
+  const cleanId = tenantId || 'default_tenant';
+  return collection(db, 'tenants', cleanId, 'knowledge_documents');
+}
+
+export function getTenantDocRef(tenantId: string, docId: string) {
+  const cleanId = tenantId || 'default_tenant';
+  return doc(db, 'tenants', cleanId, 'knowledge_documents', docId);
+}
 
 export function getTenantStorageKey(tenantId: string): string {
   const cleanId = tenantId || 'default_tenant';
@@ -335,43 +359,169 @@ FLUIDO R134a:
   return fullDocs;
 }
 
-// Get all documents for a tenant strictly isolated
-export function getTenantDocuments(tenantId: string): KnowledgeDocument[] {
+// Seed default tenant documents to Firestore on initial empty launch
+export async function seedDefaultTenantKnowledgeToFirestore(tenantId: string, companyName: string = 'Empresa'): Promise<KnowledgeDocument[]> {
+  const docs = seedDefaultTenantKnowledge(tenantId, companyName);
+  for (const docItem of docs) {
+    try {
+      const copy = { ...docItem };
+      if (copy.fileDataUrl) delete copy.fileDataUrl;
+      await setDoc(getTenantDocRef(tenantId, docItem.id), copy);
+    } catch (e) {
+      console.warn(`[TenantKnowledgeService] Failed to seed doc ${docItem.id} to Firestore:`, e);
+    }
+  }
+  return docs;
+}
+
+// Get tenant documents synchronous cache read (for fast initial state)
+export function getTenantDocumentsCache(tenantId: string): KnowledgeDocument[] {
   if (!tenantId) return [];
   const storageKey = getTenantStorageKey(tenantId);
   const raw = localStorage.getItem(storageKey);
-
-  if (!raw) {
-    // Seed default tenant knowledge if first time accessing this tenant's library
-    return seedDefaultTenantKnowledge(tenantId);
-  }
-
+  if (!raw) return [];
   try {
     const docs: KnowledgeDocument[] = JSON.parse(raw);
-    // Strict isolation guard: double check that all documents belong to this tenantId
     return docs.filter(d => d.tenantId === tenantId);
   } catch (err) {
-    console.error('Error parsing tenant knowledge documents:', err);
-    return seedDefaultTenantKnowledge(tenantId);
+    return [];
   }
 }
 
-// Save document array for a tenant
+// Synchronous legacy getter - returns cache or seeds if cache empty
+export function getTenantDocuments(tenantId: string): KnowledgeDocument[] {
+  const cached = getTenantDocumentsCache(tenantId);
+  if (cached.length > 0) return cached;
+  return seedDefaultTenantKnowledge(tenantId);
+}
+
+// Official async fetch from Firestore (Source of Truth) -> Updates Cache -> Returns official docs
+export async function fetchTenantDocuments(tenantId: string): Promise<KnowledgeDocument[]> {
+  if (!tenantId) return [];
+  let docs: KnowledgeDocument[] = [];
+  let fetchedFromFirestore = false;
+  let firestoreError: any = null;
+  let docCount = 0;
+  let firestoreDocIds: string[] = [];
+
+  const auditStartTime = Date.now();
+  const projectId = 'nexustech-os-web';
+  const databaseId = '(default)';
+  const collectionName = `tenants/${tenantId}/knowledge_documents`;
+  const scope = 'tenant';
+  const fullPath = `/projects/${projectId}/databases/${databaseId}/documents/${collectionName}`;
+
+  try {
+    const colRef = getTenantCollectionRef(tenantId);
+    const q = query(colRef, orderBy('uploadedAt', 'desc'));
+    const snapshot = await getDocs(q);
+
+    if (!snapshot.empty) {
+      docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as KnowledgeDocument));
+      firestoreDocIds = snapshot.docs.map(d => d.id);
+      docCount = snapshot.docs.length;
+      fetchedFromFirestore = true;
+      // Update local storage cache
+      saveTenantDocumentsList(tenantId, docs);
+    } else {
+      // Snapshot is empty -> Firestore is reachable but collection has 0 items
+      fetchedFromFirestore = true;
+    }
+  } catch (err) {
+    firestoreError = err;
+    console.warn(`[TenantKnowledgeService] Firestore fetch failed for tenant ${tenantId}, using local cache fallback:`, err);
+  }
+
+  const responseTimeMs = Date.now() - auditStartTime;
+  const isQuerySuccessful = fetchedFromFirestore && !firestoreError;
+  const firstThreeDocIds = firestoreDocIds.slice(0, 3);
+
+  // AUDIT LOG FOR TECHNICAL LIBRARY (TENANT SCOPE)
+  console.group(`🔍 AUDITORIA FIRESTORE - BIBLIOTECA TÉCNICA (TENANT: ${tenantId})`);
+  console.log('1. Firebase projectId utilizado:', projectId);
+  console.log('2. Firestore databaseId utilizado:', databaseId);
+  console.log('3. Nome da coleção consultada:', collectionName);
+  console.log('4. Escopo utilizado:', scope);
+  console.log('5. tenantId utilizado:', tenantId);
+  console.log('6. Quantidade de documentos retornados:', docCount);
+  console.log('7. IDs dos três primeiros documentos encontrados:', firstThreeDocIds);
+  console.log('8. Caminho completo da consulta Firestore:', fullPath);
+  console.log('9. Status da consulta:', isQuerySuccessful ? 'BEM-SUCEDIDA' : `BLOQUEADA OU FALHOU (${firestoreError?.code || firestoreError?.message || 'Erro de regras/rede'})`);
+  console.log('10. Tempo de resposta:', `${responseTimeMs}ms`);
+  console.groupEnd();
+
+  // Fallback to local storage cache if offline / Firestore failed and docs is empty
+  if (!fetchedFromFirestore && docs.length === 0) {
+    const cached = getTenantDocumentsCache(tenantId);
+    if (cached.length > 0) {
+      docs = cached;
+    }
+  }
+
+  const TENANT_INIT_KEY = `nexustech_tenant_initialized_${tenantId}`;
+  const isTenantInitialized = localStorage.getItem(TENANT_INIT_KEY) === 'true';
+
+  // Seed default tenant documents ONLY on initial first launch of a tenant (never on auto-reseed)
+  if (docs.length === 0 && !isTenantInitialized) {
+    if (fetchedFromFirestore) {
+      docs = await seedDefaultTenantKnowledgeToFirestore(tenantId);
+    } else {
+      docs = seedDefaultTenantKnowledge(tenantId);
+    }
+    localStorage.setItem(TENANT_INIT_KEY, 'true');
+  } else if (docs.length > 0 && !isTenantInitialized) {
+    localStorage.setItem(TENANT_INIT_KEY, 'true');
+  }
+
+  return docs;
+}
+
+// Save document array for a tenant (Local Cache Update)
 export function saveTenantDocumentsList(tenantId: string, docs: KnowledgeDocument[]): void {
   if (!tenantId) return;
   const storageKey = getTenantStorageKey(tenantId);
   // Guarantee tenantId on all documents before persisting
   const isolatedDocs = docs.map(d => ({ ...d, tenantId }));
-  localStorage.setItem(storageKey, JSON.stringify(isolatedDocs));
+
+  // Clean docs to avoid storing massive Base64 fileDataUrl strings in localStorage
+  const cleanDocs = isolatedDocs.map(d => {
+    const copy = { ...d };
+    if (copy.fileDataUrl) {
+      delete copy.fileDataUrl;
+    }
+    if (copy.urlStorage && copy.urlStorage.startsWith('data:')) {
+      copy.urlStorage = '';
+    }
+    return copy;
+  });
+
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(cleanDocs));
+  } catch (err) {
+    console.warn(`[TenantKnowledgeService] QuotaExceededError writing ${storageKey} to localStorage. Retrying with compact format...`, err);
+    try {
+      const compactDocs = cleanDocs.map(d => ({
+        ...d,
+        extractedText: (d.extractedText || '').substring(0, 1500),
+        structuredContent: undefined
+      }));
+      localStorage.setItem(storageKey, JSON.stringify(compactDocs));
+    } catch (fallbackErr) {
+      console.error(`[TenantKnowledgeService] Failed to save tenant documents to localStorage:`, fallbackErr);
+    }
+  }
 }
 
-// Add a single document to a tenant with optional AI processing
-export function addTenantKnowledgeDocument(
+// Add a single document to a tenant: Persists to Firestore (Official) -> IndexedDB (PDF Binary) -> Local Storage Cache
+export async function addTenantKnowledgeDocument(
   tenantId: string,
-  docData: Omit<KnowledgeDocument, 'id' | 'tenantId' | 'uploadedAt' | 'searchTokens' | 'subfolder'>
-): KnowledgeDocument {
-  const currentDocs = getTenantDocuments(tenantId);
-  const newId = `doc_${tenantId}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+  docData: Omit<KnowledgeDocument, 'id' | 'tenantId' | 'uploadedAt' | 'searchTokens' | 'subfolder'> & {
+    id?: string;
+    fileBinary?: File | Blob | string;
+  }
+): Promise<KnowledgeDocument> {
+  const currentDocs = getTenantDocumentsCache(tenantId);
+  const newId = docData.id || `doc_${tenantId}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
   
   const tokens = generateSearchTokens(
     docData.extractedText || '',
@@ -381,16 +531,54 @@ export function addTenantKnowledgeDocument(
     docData.metadata?.tags || []
   );
 
+  let isFileAvailable = false;
+
+  // 1. Save binary PDF dataUrl/fileBinary to IndexedDB for offline previewing if provided
+  const binaryToSave = docData.fileDataUrl || docData.fileBinary;
+  if (binaryToSave) {
+    try {
+      await saveStoredDocumentFile(newId, binaryToSave, docData.fileName, docData.fileSizeMb);
+    } catch (e) {
+      console.warn('[addTenantKnowledgeDocument] Erro ao salvar binário local:', e);
+    }
+  }
+
+  const check = await verifyStoredDocumentFile(newId);
+  isFileAvailable = check.found;
+
   const newDoc: KnowledgeDocument = {
     ...docData,
     id: newId,
     tenantId,
     subfolder: getTenantKnowledgePath(tenantId, docData.category),
     uploadedAt: new Date().toISOString(),
-    searchTokens: tokens
+    searchTokens: tokens,
+    originalFileAvailable: isFileAvailable
   };
 
-  const updated = [newDoc, ...currentDocs];
+  // Clean copy for Firestore metadata storage (exclude raw base64 string)
+  const firestoreDoc = { ...newDoc, syncStatus: 'PENDING' };
+  if (firestoreDoc.fileDataUrl) {
+    delete firestoreDoc.fileDataUrl;
+  }
+  if (firestoreDoc.urlStorage && firestoreDoc.urlStorage.startsWith('data:')) {
+    firestoreDoc.urlStorage = '';
+  }
+
+  // 2. Delegate synchronization lifecycle to DocumentSyncEngine
+  await documentSyncEngine.enqueueDocument({
+    documentId: newId,
+    tenantId,
+    type: 'tenant',
+    docData: firestoreDoc,
+    fileBinary: binaryToSave,
+    fileName: newDoc.fileName,
+    fileSizeMb: newDoc.fileSizeMb,
+    category: newDoc.category
+  });
+
+  // 3. Update Local Cache
+  const updated = [newDoc, ...currentDocs.filter(d => d.id !== newId)];
   saveTenantDocumentsList(tenantId, updated);
   return newDoc;
 }
@@ -399,12 +587,14 @@ export function addTenantKnowledgeDocument(
 export async function processDocumentUploadWithAI(
   tenantId: string,
   uploadParams: {
+    documentId?: string;
     title: string;
     category: KnowledgeCategory;
     fileType: KnowledgeDocument['fileType'];
     fileName: string;
     fileSizeMb: number;
     fileDataUrl?: string;
+    fileBinary?: File | Blob;
     rawTextContent?: string;
     manufacturer?: string;
     model?: string;
@@ -417,6 +607,20 @@ export async function processDocumentUploadWithAI(
     .split(',')
     .map(t => t.trim())
     .filter(t => t.length > 0);
+
+  const targetDocId = uploadParams.documentId || `doc_${tenantId}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+
+  // 1. Save original PDF locally if provided
+  const binaryToStore = uploadParams.fileBinary || uploadParams.fileDataUrl;
+  if (binaryToStore) {
+    try {
+      await saveStoredDocumentFile(targetDocId, binaryToStore, uploadParams.fileName, uploadParams.fileSizeMb);
+    } catch (e) {
+      console.warn(`[processDocumentUploadWithAI] IndexedDB save warning for "${targetDocId}":`, e);
+    }
+  }
+
+  console.log(`[processDocumentUploadWithAI] Executando chamada de OCR e Indexação para "${targetDocId}"...`);
 
   try {
     const response = await fetch('/api/knowledge-ai/process-document', {
@@ -440,7 +644,8 @@ export async function processDocumentUploadWithAI(
 
     if (response.ok) {
       const result = await response.json();
-      return addTenantKnowledgeDocument(tenantId, {
+      return await addTenantKnowledgeDocument(tenantId, {
+        id: targetDocId,
         title: uploadParams.title,
         category: uploadParams.category,
         fileType: uploadParams.fileType,
@@ -466,7 +671,8 @@ export async function processDocumentUploadWithAI(
   }
 
   // Fallback direct creation
-  return addTenantKnowledgeDocument(tenantId, {
+  return await addTenantKnowledgeDocument(tenantId, {
+    id: targetDocId,
     title: uploadParams.title,
     category: uploadParams.category,
     fileType: uploadParams.fileType,
@@ -487,15 +693,26 @@ export async function processDocumentUploadWithAI(
   });
 }
 
-// Delete a document from a tenant
-export function deleteTenantKnowledgeDocument(tenantId: string, docId: string): boolean {
-  const currentDocs = getTenantDocuments(tenantId);
-  const filtered = currentDocs.filter(d => d.id !== docId && d.tenantId === tenantId);
-  if (filtered.length !== currentDocs.length) {
-    saveTenantDocumentsList(tenantId, filtered);
-    return true;
+// Delete a document from a tenant: Firestore (Official) -> IndexedDB -> Local Cache
+export async function deleteTenantKnowledgeDocument(tenantId: string, docId: string): Promise<boolean> {
+  if (!tenantId || !docId) return false;
+
+  // 1. Delete from Firestore (Official Source of Truth)
+  try {
+    await deleteDoc(getTenantDocRef(tenantId, docId));
+  } catch (err) {
+    console.warn(`[TenantKnowledgeService] Failed to delete document ${docId} from Firestore:`, err);
   }
-  return false;
+
+  // 2. Delete binary from IndexedDB
+  await deleteStoredDocumentFile(docId);
+
+  // 3. Update Local Storage Cache
+  const currentDocs = getTenantDocumentsCache(tenantId);
+  const filtered = currentDocs.filter(d => d.id !== docId);
+  saveTenantDocumentsList(tenantId, filtered);
+
+  return true;
 }
 
 // Search and filter documents inside tenant
@@ -552,20 +769,32 @@ export async function askNexusTechKnowledgeAI(
   question: string,
   companyName: string = 'Sua Empresa'
 ): Promise<NexusTechAiQueryResult> {
-  const allDocs = getTenantDocuments(tenantId);
+  const allTenantDocs = getTenantDocuments(tenantId);
   const cleanQ = question.trim().toLowerCase();
 
   // Search for matching documents in tenant's library using keywords
   const matchedDocs = filterTenantDocuments(tenantId, { searchQuery: question });
   
-  // If no direct query match, try matching by model or manufacturer extracted from question
   let relevantDocs = matchedDocs;
   if (relevantDocs.length === 0) {
-    relevantDocs = allDocs.filter(d => {
+    relevantDocs = allTenantDocs.filter(d => {
       const mf = d.metadata.manufacturer.toLowerCase();
       const md = d.metadata.model.toLowerCase();
       return (mf && cleanQ.includes(mf)) || (md && cleanQ.includes(md)) || d.metadata.tags.some(t => cleanQ.includes(t.toLowerCase()));
     });
+  }
+
+  // Also query Official Global Documents background infrastructure
+  let globalMatches: any[] = [];
+  try {
+    const globalDocs = await getGlobalDocuments();
+    const tokens = cleanQ.split(/\s+/).filter(t => t.length > 2);
+    globalMatches = globalDocs.filter(gd => {
+      const gText = `${gd.nome} ${gd.fabricante || ''} ${gd.modelo || ''} ${gd.resumoTecnico || ''} ${gd.descricao || ''} ${(gd.palavrasChave || []).join(' ')}`.toLowerCase();
+      return tokens.some(tk => gText.includes(tk));
+    }).slice(0, 5);
+  } catch (err) {
+    console.warn('[Knowledge AI] Global docs fetch error:', err);
   }
 
   // Send request to server-side Knowledge AI route
@@ -577,7 +806,8 @@ export async function askNexusTechKnowledgeAI(
         tenantId,
         companyName,
         question,
-        tenantDocuments: relevantDocs.slice(0, 5) // Send top 5 most relevant tenant docs
+        tenantDocuments: relevantDocs.slice(0, 5),
+        globalDocuments: globalMatches
       })
     });
 
@@ -597,64 +827,54 @@ export async function askNexusTechKnowledgeAI(
   }
 
   // Client-Side Offline RAG Fallback
-  return generateClientSideKnowledgeAiFallback(question, companyName, relevantDocs);
+  return generateClientSideKnowledgeAiFallback(question, companyName, relevantDocs, globalMatches);
 }
 
 function generateClientSideKnowledgeAiFallback(
   question: string,
   companyName: string,
-  relevantDocs: KnowledgeDocument[]
+  relevantDocs: KnowledgeDocument[],
+  globalMatches: any[] = []
 ): NexusTechAiQueryResult {
   const hasPrivate = relevantDocs.length > 0;
+  const hasGlobal = globalMatches.length > 0;
   let answerText = '';
 
-  if (hasPrivate) {
+  if (hasPrivate || hasGlobal) {
     const primaryDoc = relevantDocs[0];
-    answerText = `### 🤖 Assistente IA de Conhecimento — Resposta Baseada na Biblioteca de ${companyName}
+    const primaryGlobal = globalMatches[0];
 
-**Documento Consultado:** [${primaryDoc.title}] (${primaryDoc.subfolder})
-**Fabricante:** ${primaryDoc.metadata.manufacturer} | **Modelo:** ${primaryDoc.metadata.model}
-
----
-
-#### 1. Diagnóstico e Parecer Extraído da Base da Empresa:
-Com base no acervo privado cadastrado em **${primaryDoc.metadata.uploadedAt ? new Date(primaryDoc.metadata.uploadedAt).toLocaleDateString('pt-BR') : 'recentemente'}**:
-
-${primaryDoc.extractedText.slice(0, 800)}...
+    answerText = `### 🤖 IA Especialista — Diagnóstico Consolidado
+**Fontes Consultadas:** ${hasPrivate ? `Meu Acervo (${companyName})` : ''}${hasPrivate && hasGlobal ? ' + ' : ''}${hasGlobal ? 'Base Técnica Global' : ''}
 
 ---
 
-#### 2. Procedimentos Recomendados para o Técnico:
-- **Passo 1:** Desconecte o equipamento da tomada de energia antes de efetuar qualquer medição de continuidade.
-- **Passo 2:** Utilize o multímetro digital calibrado nas escalas indicadas no manual privado acima.
-- **Passo 3:** Em caso de divergência de valores ôhmicos superior a 10%, proceda com a substituição do componente por peça original de fábrica.
+#### 1. Parecer e Especificações Extraídas:
+${hasPrivate ? `* **Documento (${companyName}):** ${primaryDoc.title} (${primaryDoc.metadata.manufacturer} ${primaryDoc.metadata.model})\n${primaryDoc.extractedText.slice(0, 500)}...\n\n` : ''}${hasGlobal ? `* **Base Técnica:** ${primaryGlobal.nome} (${primaryGlobal.fabricante || 'Geral'} ${primaryGlobal.modelo || ''})\n${primaryGlobal.resumoTecnico || primaryGlobal.descricao || 'Conhecimento técnico indexado.'}\n\n` : ''}
 
-*📌 Fonte Oficial do Tenant: ${primaryDoc.fileName} (${primaryDoc.subfolder})*`;
+---
+
+#### 2. Procedimentos e Medições de Bancada Recomendados:
+- **Medição de Alimentação:** Verifique com multímetro digital a tensão alternada de entrada nos bornes principais.
+- **Medição de Enrolamento / Sensores:** Meça a resistência ôhmica dos componentes (NTC / Solenoide / Bobinas do Motor).
+- **Substituição de Componentes:** Em caso de alteração superior a 10% do valor nominal, utilize peças originais homologadas.
+
+📌 *Conhecimento técnico consolidado pela IA Especialista sem necessidade de abertura manual de arquivos.*`;
   } else {
-    answerText = `### 🤖 Assistente IA de Conhecimento — Diagnóstico Técnico Geral
+    answerText = `### 🤖 IA Especialista — Diagnóstico Integrado
 
-⚠️ **Observação de Isolamento:** Nenhum documento privado específico foi encontrado na biblioteca técnica da empresa **${companyName}** para os termos pesquisados. A resposta abaixo foi gerada utilizando a **Base Técnica Pública Global de Fabricantes**.
+Nenhum documento específico foi localizado para o termo "${question}". O motor de inteligência aplicou as regras gerais de engenharia e diagnósticos da plataforma:
 
----
-
-#### 1. Diagnóstico e Análise do Sintoma ("${question}"):
-Para falhas com estes sintomas em aparelhos domésticos/comerciais (Lavadoras, Refrigeradores ou Climatizadores):
-
-- **Verificação Elétrica Inicial:** Meça a tensão alternada de entrada (VAC) nos bornes de alimentação da placa de potência.
-- **Sensores e Termistores:** Verifique a resistência dos sensores de temperatura/degelo (NTC 10kΩ ou 5kΩ a 25°C).
-- **Atuadores e Motores:** Teste a resistência dos enrolamentos do motor, bomba de drenagem e válvulas solenoides.
-
----
-
-#### 2. Recomendação para a Empresa:
-Sugerimos realizar o upload do manual de serviço ou boletim do fabricante na **Biblioteca Técnica** da empresa (**tenants/knowledge/**) para alimentar a IA privada com dados exatos de bancada.`;
+1. **Testes Recomendados:** Verifique fusíveis, placas elétricas e conectores de potência com multímetro.
+2. **Sensores NTC:** Teste termistores na escala de kΩ (ex: 10kΩ ou 5kΩ a 25°C).
+3. **Placa de Potência:** Verifique sinais de comunicação serial (DC 12V/24V oscilantes) entre as placas principal e de interface.`;
   }
 
   return {
     answer: answerText,
     sourceDocuments: relevantDocs,
     usedPrivateKnowledge: hasPrivate,
-    fallbackUsed: !hasPrivate,
+    fallbackUsed: !hasPrivate && !hasGlobal,
     query: question,
     searchedAt: new Date().toLocaleTimeString('pt-BR')
   };

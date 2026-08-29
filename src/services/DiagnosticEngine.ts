@@ -78,8 +78,8 @@ export class DiagnosticEngine {
 
     // Check technical rules matching category, brand, model, symptom
     const matchingRules = allRules.filter(rule => 
-      rule.model.toLowerCase() === model.model.toLowerCase() ||
-      (symptom && rule.symptom.toLowerCase().includes(symptom.name.toLowerCase()))
+      ((rule.model ?? '').toLowerCase() === (model.model ?? '').toLowerCase() && (model.model ?? '') !== '') ||
+      (symptom && (rule.symptom ?? '').toLowerCase().includes((symptom.name ?? '').toLowerCase()))
     );
 
     matchingRules.forEach((rule, idx) => {

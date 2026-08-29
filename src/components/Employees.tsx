@@ -225,7 +225,7 @@ export default function Employees({
       document,
       phone,
       email,
-      role: isEnforcedAdmin ? 'Administrador de Refrigeração' : role,
+      role: isEnforcedAdmin ? 'Administrador' : role,
       signatureUrl,
       companyId: targetCompanyId,
       accessRole: finalAccessRole,

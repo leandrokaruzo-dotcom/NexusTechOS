@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { RealCase } from '../types';
 import { getStoredRealCases, saveRealCases } from '../utils';
 import { RealCaseService } from '../services/RealCaseService';

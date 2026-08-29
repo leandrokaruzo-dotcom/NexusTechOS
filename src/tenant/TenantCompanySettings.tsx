@@ -24,7 +24,7 @@ const ADMIN_MENU_ITEMS = [
   { id: 'roles_permissions', label: 'Cargos e Permissões', icon: ShieldCheck },
   { id: 'work_schedule', label: 'Horários de Trabalho', icon: Clock },
   { id: 'security', label: 'Segurança', icon: Lock },
-  { id: 'tech_library', label: 'Biblioteca Técnica', icon: BookOpen },
+  { id: 'tech_library', label: 'Meu Acervo', icon: BookOpen },
   { id: 'integrations', label: 'Integrações', icon: Zap },
   { id: 'audit', label: 'Auditoria', icon: Activity },
 ];
@@ -232,10 +232,15 @@ export default function TenantCompanySettings({
 
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 relative z-10">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     Dados da Empresa
                   </span>
+                  {(company.isPartner || company.licenseType === 'partner') && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/40 flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-purple-400" /> Empresa Parceira Credenciada
+                    </span>
+                  )}
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                 </div>
                 <h2 className="text-2xl font-black text-white tracking-tight mt-1">
@@ -722,7 +727,7 @@ export default function TenantCompanySettings({
 
       {activeAdminTab === 'tech_library' && (
         <CompanyAdminPlaceholder
-          title="Biblioteca Técnica"
+          title="Meu Acervo"
           description="Acervo de manuais de serviço, esquemas elétricos, guias de manutenção e catálogos técnicos."
           icon={BookOpen}
           buttonText="Novo Documento"

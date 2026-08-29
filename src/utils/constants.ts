@@ -192,18 +192,7 @@ export const INITIAL_SPARE_PARTS: SparePart[] = [
 export const DEFAULT_LOGO_BASE64 = 
   'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMDAiIGhlaWdodD0iMTAwIiB2aWV3Qm94PSIwIDAgMTAwIDEwMCI+CiAgPHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIHJ4PSIxNSIgZmlsbD0iIzEwYjk4MSIvPgogIDxwYXRoIGQ9Ik0zMCAzNSBINTAgTTMwIDUwIEg3MCBNMzAgNjUgSDcwIE03MCAzMCBWNzUgTDU1IDcwIEw0MCA3NSBMMzAgNzAgVjMwIEg3MFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+Cjwvc3ZnPg==';
 
-export const INITIAL_COMPANIES: Company[] = [
-  {
-    id: 'comp-1',
-    name: 'M&M Eletro Refrigeração',
-    document: '42.148.914/0001-44',
-    address: 'Av. Principal, 1500 - Setor Sul, Goiânia - GO',
-    phone: '+5562999998888',
-    email: 'contato@mmeletrorefrigeracao.com.br',
-    logoUrl: '/logo.jpg',
-    createdAt: new Date('2026-01-10T10:00:00.000Z').toISOString()
-  }
-];
+export const INITIAL_COMPANIES: Company[] = [];
 
 export const INITIAL_CLIENTS: Client[] = [
   {

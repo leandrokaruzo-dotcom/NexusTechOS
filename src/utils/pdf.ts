@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { Company, Client, Receipt } from '../types';
 import { formatCurrency, formatDateBR, getPaymentMethodName } from './formatters';
+import { normalizeReceipt } from './serviceOrderNormalizer';
 
 function hexToRgb(hex: string): [number, number, number] {
   const cleaned = hex.replace('#', '');
@@ -16,7 +17,8 @@ function hexToRgb(hex: string): [number, number, number] {
   return [r, g, b];
 }
 
-export function generateReceiptPDF(receipt: Receipt, company: Company, client: Client): jsPDF {
+export function generateReceiptPDF(rawReceipt: Receipt, company: Company, client: Client): jsPDF {
+  const receipt = normalizeReceipt(rawReceipt, company?.id);
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',

@@ -8,8 +8,12 @@ export interface PartialPayment {
   id: string;
   amount: number;
   date: string;
-  paymentMethod: 'money' | 'pix' | 'credit' | 'debit' | 'transfer';
+  paymentMethod: 'money' | 'pix' | 'credit' | 'debit' | 'transfer' | 'fiado';
   notes?: string;
+  employeeName?: string;
+  employeeId?: string;
+  closed?: boolean;
+  closureId?: string;
 }
 
 export interface APIResponse {
@@ -59,8 +63,15 @@ export interface Company {
   docStartNumber?: number; // Numeração inicial
   status?: 'active' | 'inactive' | 'archived'; // Status do Tenant
   plan?: 'starter' | 'pro' | 'enterprise';
+  licenseType?: LicenseType;
+  isPartner?: boolean;
+  isInternalCompany?: boolean;
+  isChargesWaived?: boolean;
+  licenseNotes?: string;
   storageUsedMB?: number;
   lastAccess?: string;
+  adminId?: string;
+  adminUid?: string;
   adminUser?: {
     name: string;
     email: string;
@@ -126,6 +137,7 @@ export interface BudgetItem {
 export interface Receipt {
   id: string;
   tenantId?: string;
+  schemaVersion?: number;
   receiptNumber: string; // Unique receipt/budget/sale number like "RC-0001", "OR-0002" etc.
   companyId: string;
   clientId: string;
@@ -162,12 +174,18 @@ export interface Receipt {
   originalAmount?: number;
   discount?: number;
 
-  // Used-sale specific fields
+  // Used-sale & Sales financial control fields
   serialNumber?: string;
   equipmentCondition?: string;
   warrantyEndDate?: string;
   installments?: number;
   installmentAmount?: number;
+  downPayment?: number;
+  nextDueDate?: string;
+  purchasePrice?: number;
+  repairCost?: number;
+  additionalCosts?: number;
+  linkedBudgetId?: string;
   partialPayments?: PartialPayment[];
 
   // Technician / signature fields
@@ -262,18 +280,26 @@ export interface SendingLog {
 export interface Employee {
   id: string;
   tenantId?: string;
+  authUid?: string;
   name: string;
-  document: string;
+  document?: string;
   phone: string;
   email: string;
   role: string;
   companyId: string;
   accessRole?: 'tenant_admin' | 'manager' | 'technician' | 'attendant' | 'admin' | 'employee';
+  cargo?: string;
+  status?: string;
+  lastAccess?: string;
+  lastLogin?: string;
+  lastLoginAt?: string;
   createdAt: string;
   signatureUrl?: string;
   deviceIdToken?: string;
   deviceInfo?: string;
   deviceLinkedAt?: string;
+  permissions?: string[];
+  photoUrl?: string;
 }
 
 export type TenantUserStatus = 'Ativo' | 'Inativo' | 'Bloqueado' | 'Aguardando Convite';
@@ -296,6 +322,8 @@ export interface TenantRole {
 export interface TenantUser {
   id: string;
   uid?: string;
+  authUid?: string;
+  hasLogin?: boolean;
   tenantId: string;
   name: string;
   cpf: string;
@@ -313,6 +341,7 @@ export interface TenantUser {
   removedPermissions?: string[];
   lastLogin?: string;
   createdBy?: string;
+  source?: 'firestore_membership' | 'firestore_employee' | 'localStorage' | 'legacy_migration' | 'cache' | 'seed' | 'fallback' | 'runtime_merge' | 'unknown';
   createdAt: string;
   updatedAt?: string;
 }
@@ -499,6 +528,22 @@ export interface RealCase {
   warranty: boolean;
   observations: string;
   createdAt: string;
+
+  // BUILD F-02 — Atributos adicionais para Base de Casos Reais
+  category?: string;
+  technology?: string;
+  errorCode?: string;
+  symptomsList?: string[];
+  componentsReplacedList?: string[];
+  measurementsPerformed?: {
+    parametro: string;
+    valor: string;
+    unidade?: string;
+    statusOk?: boolean;
+    observacao?: string;
+  }[];
+  solutionApplied?: string;
+  origin?: 'tenant' | 'nexus_oficial';
 }
 
 export interface Manufacturer {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Client, Receipt, TechnicalVisit, Company } from '../types';
 import { Tag, Printer, Search, RefreshCw, Layers, CheckSquare, ShieldCheck, QrCode, Sparkles, Smartphone, Settings, Info, ArrowRight, Eye, X } from 'lucide-react';
+import { getCompanyLogoUrl } from '../helpers/appHelpers';
 
 function extractBrand(text: string): string {
   if (!text) return '';
@@ -51,6 +52,7 @@ export default function LabelGenerator({
   const [showSearchResults, setShowSearchResults] = useState(false);
 
   const activeCompany = companies.find(c => c.id === activeCompanyId) || companies[0];
+  const companyLogoUrl = getCompanyLogoUrl(activeCompany);
 
   // Set defaults or auto-fill when component mounts or activeCompany changes
   useEffect(() => {
@@ -82,8 +84,8 @@ export default function LabelGenerator({
   // Filter results based on search query (by OS number, client name, or equipment)
   const filteredSearchResults = searchQuery.trim() === '' ? [] : activeOSs.filter(os => {
     const client = clients.find(c => c.id === os.clientId);
-    const cName = client ? client.name.toLowerCase() : '';
-    const osNum = os.receiptNumber.toLowerCase();
+    const cName = client && client.name ? client.name.toLowerCase() : '';
+    const osNum = os.receiptNumber ? os.receiptNumber.toLowerCase() : '';
     const equip = (os.equipment || '').toLowerCase();
     const query = searchQuery.toLowerCase();
     return osNum.includes(query) || cName.includes(query) || equip.includes(query);
@@ -167,6 +169,24 @@ export default function LabelGenerator({
             color: black !important;
             page-break-inside: avoid;
             page-break-after: always;
+          }
+          
+          /* Screen preview responsiveness */
+          @media screen and (max-width: 520px) {
+            .print-label-wrapper {
+              padding: 12px 6px !important;
+              min-h-[380px] !important;
+            }
+            .print-label-card {
+              max-width: calc(100vw - 28px) !important;
+              transform-origin: center center;
+              scale: 0.82;
+            }
+          }
+          @media screen and (min-width: 521px) and (max-width: 640px) {
+            .print-label-card {
+              scale: 0.92;
+            }
           }
           
           /* Model-specific printable dimensions on thermal label printers */
@@ -504,29 +524,56 @@ export default function LabelGenerator({
               {/* MODEL 1: EQUIPMENT IDENTIFICATION (70x40 mm) */}
               {selectedModel === 'identification' && (
                 <div className="flex flex-col h-full justify-between">
-                  {/* Top Bar with brand in Red/Blue */}
-                  <div className="flex items-center justify-between border-b border-blue-100 pb-1">
-                    <div className="flex items-center space-x-1">
-                      <span className="text-[10px] font-black tracking-tighter text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'EMPRESA'}</span>
+                  {/* Top Bar with company logo & brand */}
+                  <div className="flex items-center justify-between border-b border-blue-200 pb-1">
+                    <div className="flex items-center space-x-1.5 min-w-0 pr-1">
+                      <img 
+                        src={companyLogoUrl} 
+                        alt="Logo" 
+                        referrerPolicy="no-referrer"
+                        className="w-5 h-5 object-contain shrink-0 rounded bg-white"
+                      />
+                      <div className="truncate leading-tight">
+                        <span className="text-[10px] font-black tracking-tight text-blue-900 block truncate">
+                          {activeCompany?.tradeName || activeCompany?.name || 'EMPRESA'}
+                        </span>
+                        {activeCompany?.document && (
+                          <span className="text-[6.5px] text-gray-500 font-mono block leading-none">
+                            CNPJ: {activeCompany.document}
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <span className="text-[9px] font-mono font-extrabold px-1 bg-blue-50 text-blue-800 rounded border border-blue-200">
+                    <span className="text-[9px] font-mono font-extrabold px-1.5 py-0.5 bg-blue-50 text-blue-800 rounded border border-blue-200 shrink-0">
                       {osNumber || 'OS-0000'}
                     </span>
                   </div>
 
-                  {/* Body Info */}
-                  <div className="grid grid-cols-2 gap-1.5 py-1.5 flex-1">
-                    <div className="col-span-2 text-[9px] truncate">
-                      <strong className="text-gray-400 font-bold">CLIENTE:</strong> <span className="font-extrabold text-slate-800">{clientName || '________________________'}</span>
+                  {/* Body Info + Centered QR Code */}
+                  <div className="flex items-center justify-between gap-2 py-1 flex-1">
+                    <div className="grid grid-cols-2 gap-1 flex-1 text-[8.5px] min-w-0">
+                      <div className="col-span-2 truncate">
+                        <strong className="text-gray-400 font-bold">CLIENTE:</strong> <span className="font-extrabold text-slate-800">{clientName || '________________________'}</span>
+                      </div>
+                      <div className="col-span-2 truncate">
+                        <strong className="text-gray-400 font-bold">APARELHO:</strong> <span className="font-bold text-slate-800">{equipment || '________________________'}</span>
+                      </div>
+                      <div className="truncate">
+                        <strong className="text-gray-400 font-bold">MARCA:</strong> <span className="font-semibold text-slate-800">{brand || '______'}</span>
+                      </div>
+                      <div className="truncate">
+                        <strong className="text-gray-400 font-bold">MODELO:</strong> <span className="font-mono text-slate-800">{modelName || '______'}</span>
+                      </div>
                     </div>
-                    <div className="col-span-2 text-[9px] truncate">
-                      <strong className="text-gray-400 font-bold">APARELHO:</strong> <span className="font-bold text-slate-800">{equipment || '________________________'}</span>
-                    </div>
-                    <div className="text-[9px] truncate">
-                      <strong className="text-gray-400 font-bold">MARCA:</strong> <span className="font-semibold text-slate-800">{brand || '______'}</span>
-                    </div>
-                    <div className="text-[9px] truncate">
-                      <strong className="text-gray-400 font-bold">MODELO:</strong> <span className="font-mono text-slate-800">{modelName || '______'}</span>
+
+                    {/* Right Centered QR Code */}
+                    <div className="w-16 h-16 border border-slate-200 rounded p-1 bg-white shadow-3xs flex items-center justify-center shrink-0 my-auto self-center">
+                      <img 
+                        src={qrCodeUrl} 
+                        alt="QR OS" 
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain mx-auto"
+                      />
                     </div>
                   </div>
 
@@ -567,8 +614,16 @@ export default function LabelGenerator({
 
                   {/* Logo footer */}
                   <div className="flex items-center justify-between border-t border-slate-100 pt-1 text-[8px] text-gray-500 font-bold">
-                    <span className="text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'Assistência Técnica'}</span>
-                    <span className="text-red-600">Não ligar sem verificar</span>
+                    <div className="flex items-center space-x-1 min-w-0 pr-1">
+                      <img 
+                        src={companyLogoUrl} 
+                        alt="Logo" 
+                        referrerPolicy="no-referrer"
+                        className="w-4 h-4 object-contain shrink-0 rounded bg-white"
+                      />
+                      <span className="text-blue-900 truncate">{activeCompany?.tradeName || activeCompany?.name || 'Assistência Técnica'}</span>
+                    </div>
+                    <span className="text-red-600 shrink-0 font-extrabold">Não ligar sem verificar</span>
                   </div>
                 </div>
               )}
@@ -599,8 +654,16 @@ export default function LabelGenerator({
 
                   {/* Logo footer */}
                   <div className="flex items-center justify-between border-t border-slate-100 pt-1 text-[8px] text-gray-500 font-bold">
-                    <span className="text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'Assistência Técnica'}</span>
-                    <span className="text-emerald-700">{clientPhone || activeCompany?.phone || 'Assistência'}</span>
+                    <div className="flex items-center space-x-1 min-w-0 pr-1">
+                      <img 
+                        src={companyLogoUrl} 
+                        alt="Logo" 
+                        referrerPolicy="no-referrer"
+                        className="w-4 h-4 object-contain shrink-0 rounded bg-white"
+                      />
+                      <span className="text-blue-900 truncate">{activeCompany?.tradeName || activeCompany?.name || 'Assistência Técnica'}</span>
+                    </div>
+                    <span className="text-emerald-700 shrink-0">{clientPhone || activeCompany?.phone || 'Assistência'}</span>
                   </div>
                 </div>
               )}
@@ -611,8 +674,11 @@ export default function LabelGenerator({
                   {/* Left segment */}
                   <div className="flex flex-col justify-between h-full w-[45%] border-r border-dashed border-slate-200 pr-2 text-left">
                     <div>
-                      <span className="text-[7px] font-black text-blue-800 block">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
-                      <span className="text-[11px] font-mono font-extrabold text-red-600">{osNumber || 'OS-0000'}</span>
+                      <div className="flex items-center space-x-1 mb-0.5">
+                        <img src={companyLogoUrl} alt="Logo" className="w-3.5 h-3.5 object-contain rounded bg-white shrink-0" />
+                        <span className="text-[7px] font-black text-blue-900 truncate">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA'}</span>
+                      </div>
+                      <span className="text-[11px] font-mono font-extrabold text-red-600 block">{osNumber || 'OS-0000'}</span>
                     </div>
                     <div className="text-[8px] text-gray-500 truncate">
                       <span className="font-bold block text-slate-800">{clientName || 'Cliente'}</span>
@@ -628,7 +694,10 @@ export default function LabelGenerator({
                   {/* Right segment (inverted or duplicated for folded tag) */}
                   <div className="flex flex-col justify-between h-full w-[45%] pl-2 text-left">
                     <div className="text-right">
-                      <span className="text-[7px] font-black text-blue-800 block">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
+                      <div className="flex items-center justify-end space-x-1 mb-0.5">
+                        <span className="text-[7px] font-black text-blue-900 truncate">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA'}</span>
+                        <img src={companyLogoUrl} alt="Logo" className="w-3.5 h-3.5 object-contain rounded bg-white shrink-0" />
+                      </div>
                       <span className="text-[11px] font-mono font-extrabold text-indigo-600 block">{osNumber || 'OS-0000'}</span>
                     </div>
                     <div className="text-[8px] text-gray-400 text-right">
@@ -665,33 +734,44 @@ export default function LabelGenerator({
 
                   {/* Footer */}
                   <div className="flex items-center justify-between text-[7px] text-gray-500 font-black border-t border-slate-100 pt-1">
-                    <span className="text-blue-800">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
-                    <span className="text-red-600">OS: {osNumber || '____'}</span>
+                    <div className="flex items-center space-x-1 min-w-0 pr-1">
+                      <img src={companyLogoUrl} alt="Logo" className="w-3 h-3 object-contain rounded bg-white shrink-0" />
+                      <span className="text-blue-900 truncate">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA'}</span>
+                    </div>
+                    <span className="text-red-600 shrink-0">OS: {osNumber || '____'}</span>
                   </div>
                 </div>
               )}
 
               {/* MODEL 6: QR CODE & OS simplificada */}
               {selectedModel === 'qrcode_only' && (
-                <div className="flex flex-col h-full items-center justify-between py-1">
+                <div className="flex flex-col h-full items-center justify-between text-center py-2 px-1">
                   {/* Top Header */}
                   <div className="text-center w-full">
-                    <span className="text-[10px] font-black text-blue-800 block">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
-                    <span className="text-[12px] font-mono font-black text-red-600 block mt-0.5">{osNumber || 'OS-0000'}</span>
+                    <div className="flex items-center justify-center space-x-1.5 w-full px-1 mb-0.5">
+                      <img src={companyLogoUrl} alt="Logo" className="w-4 h-4 object-contain rounded bg-white shrink-0" />
+                      <span className="text-[10px] font-black text-blue-900 truncate max-w-[150px]">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA'}</span>
+                    </div>
+                    <span className="text-[12px] font-mono font-black text-red-600 block">{osNumber || 'OS-0000'}</span>
                   </div>
 
-                  {/* QR Code image */}
-                  <div className="relative w-28 h-28 border border-slate-200 rounded-lg p-1 bg-white shadow-2xs flex items-center justify-center">
-                    <img 
-                      src={qrCodeUrl} 
-                      alt="QR OS" 
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-contain"
-                    />
+                  {/* QR Code image - Centered */}
+                  <div className="flex-1 flex flex-col items-center justify-center my-auto w-full">
+                    <div className="relative w-28 h-28 border border-slate-200 rounded-lg p-1 bg-white shadow-2xs flex items-center justify-center mx-auto">
+                      <img 
+                        src={qrCodeUrl} 
+                        alt="QR OS" 
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain mx-auto"
+                      />
+                    </div>
+                    <span className="text-[7px] text-gray-500 font-bold mt-1 tracking-wider uppercase text-center block">
+                      ESCANEIE ACESSO
+                    </span>
                   </div>
 
                   {/* Footer metadata */}
-                  <div className="text-center text-[8px] text-gray-500 font-bold px-1 truncate w-full">
+                  <div className="text-center text-[8px] text-gray-500 font-bold px-1 truncate w-full pt-1 border-t border-slate-100">
                     {clientName || 'Consumidor Final'}
                   </div>
                 </div>
@@ -701,14 +781,29 @@ export default function LabelGenerator({
               {selectedModel === 'premium_os' && (
                 <div className="flex flex-col h-full justify-between">
                   {/* Top branding section */}
-                  <div className="flex items-start justify-between border-b-2 border-blue-800 pb-1.5">
-                    <div className="flex items-center space-x-1.5">
-                      <div className="leading-none">
-                        <span className="text-[10px] font-black text-blue-800 block uppercase tracking-wider">{activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}</span>
-                        <span className="text-[7px] font-bold text-red-600 block uppercase tracking-widest mt-0.2">Alta Performance & Serviços</span>
+                  <div className="flex items-center justify-between border-b-2 border-blue-900 pb-2 shrink-0">
+                    <div className="flex items-center space-x-2 min-w-0 pr-2">
+                      <img 
+                        src={companyLogoUrl} 
+                        alt="Logo" 
+                        referrerPolicy="no-referrer"
+                        className="w-10 h-10 object-contain rounded-lg border border-slate-200 p-0.5 bg-white shadow-2xs shrink-0"
+                      />
+                      <div className="leading-tight min-w-0">
+                        <span className="text-[11px] font-black text-blue-950 block uppercase tracking-wide truncate">
+                          {activeCompany?.tradeName || activeCompany?.name || 'ASSISTÊNCIA TÉCNICA'}
+                        </span>
+                        <span className="text-[7.5px] font-bold text-red-600 block uppercase tracking-wider">
+                          {activeCompany?.document ? `CNPJ: ${activeCompany.document}` : 'Alta Performance & Serviços'}
+                        </span>
+                        {activeCompany?.phone && (
+                          <span className="text-[7px] text-slate-500 font-medium block">
+                            Contato: {activeCompany.phone}
+                          </span>
+                        )}
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <span className="text-[8px] font-bold text-gray-400 block uppercase tracking-wider">Número da OS</span>
                       <span className="text-sm font-mono font-black text-red-600 tracking-tight block">
                         {osNumber || 'OS-0001'}
@@ -716,61 +811,62 @@ export default function LabelGenerator({
                     </div>
                   </div>
 
-                  {/* Dual Grid section (Left: Data, Right: QR Code) */}
-                  <div className="flex items-stretch gap-4 py-2 flex-1">
-                    {/* Left Data fields */}
-                    <div className="flex-1 flex flex-col justify-between space-y-1 text-[10px]">
-                      <div>
+                  {/* Customer & Equipment Fields (Full Width) */}
+                  <div className="py-1.5 space-y-1.5 text-[10px] shrink-0">
+                    <div className="grid grid-cols-3 gap-2 pb-1 border-b border-slate-100">
+                      <div className="col-span-2">
                         <span className="text-[8px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Cliente</span>
-                        <span className="font-extrabold text-slate-800 truncate block text-xs mt-0.5">{clientName || '_________________________'}</span>
+                        <span className="font-extrabold text-slate-900 truncate block text-xs mt-0.5">{clientName || '_________________________'}</span>
                       </div>
-                      
-                      <div className="grid grid-cols-2 gap-1 mt-1">
-                        <div>
-                          <span className="text-[7.5px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Aparelho</span>
-                          <span className="font-bold text-slate-800 block truncate">{equipment || '_______________'}</span>
-                        </div>
-                        <div>
-                          <span className="text-[7.5px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Telefone</span>
-                          <span className="font-bold text-slate-800 block truncate">{clientPhone || '_______________'}</span>
-                        </div>
-                        <div>
-                          <span className="text-[7.5px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Marca</span>
-                          <span className="font-semibold text-slate-800 block truncate">{brand || '_________'}</span>
-                        </div>
-                        <div>
-                          <span className="text-[7.5px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Modelo</span>
-                          <span className="font-mono text-slate-800 block truncate">{modelName || '_________'}</span>
-                        </div>
+                      <div>
+                        <span className="text-[8px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Telefone</span>
+                        <span className="font-bold text-slate-800 block truncate text-xs mt-0.5">{clientPhone || '_______________'}</span>
                       </div>
-
-                      {notes && (
-                        <div className="mt-1 pt-1 border-t border-slate-100">
-                          <span className="text-[7px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Laudo / Defeito</span>
-                          <span className="text-[8.5px] font-medium text-amber-700 italic block leading-snug truncate mt-0.5">{notes}</span>
-                        </div>
-                      )}
                     </div>
 
-                    {/* Right QR Code section */}
-                    <div className="w-24 flex flex-col items-center justify-center border-l border-slate-100 pl-3 shrink-0">
-                      <div className="w-20 h-20 border border-slate-200 rounded-md p-1 bg-white shadow-3xs">
-                        <img 
-                          src={qrCodeUrl} 
-                          alt="QR OS" 
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
-                        />
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <span className="text-[7.5px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Aparelho</span>
+                        <span className="font-bold text-slate-800 block truncate">{equipment || '_______________'}</span>
                       </div>
-                      <span className="text-[6.5px] text-gray-400 font-bold mt-1 tracking-widest uppercase">ESCANEIE ACESSO</span>
+                      <div>
+                        <span className="text-[7.5px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Marca</span>
+                        <span className="font-semibold text-slate-800 block truncate">{brand || '_________'}</span>
+                      </div>
+                      <div>
+                        <span className="text-[7.5px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Modelo</span>
+                        <span className="font-mono text-slate-800 block truncate">{modelName || '_________'}</span>
+                      </div>
                     </div>
+
+                    {notes && (
+                      <div className="pt-0.5">
+                        <span className="text-[7px] font-bold text-gray-400 block uppercase tracking-wider leading-none">Laudo / Defeito</span>
+                        <span className="text-[8.5px] font-medium text-amber-700 italic block leading-snug truncate mt-0.5">{notes}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* CENTERED QR CODE SECTION */}
+                  <div className="flex flex-col items-center justify-center my-auto py-1 text-center w-full flex-1">
+                    <div className="w-24 h-24 border-2 border-slate-200 rounded-xl p-1 bg-white shadow-2xs flex items-center justify-center mx-auto">
+                      <img 
+                        src={qrCodeUrl} 
+                        alt="QR OS" 
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-contain mx-auto"
+                      />
+                    </div>
+                    <span className="text-[8px] font-extrabold text-slate-600 tracking-wider uppercase mt-1 text-center block">
+                      ESCANEIE PARA ACESSO À OS
+                    </span>
                   </div>
 
                   {/* Safety warranty footer */}
-                  <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-gray-500 font-semibold bg-slate-50/50 px-1">
-                    <span>Entrada: {entryDate ? new Date(entryDate).toLocaleDateString('pt-BR') : '___/___/___'}</span>
-                    <span className="text-red-600 font-bold text-[8px] uppercase tracking-wider">
-                      {customText || `90 dias de garantia ${activeCompany?.tradeName || activeCompany?.name || ''}`}
+                  <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[8.5px] text-gray-500 font-semibold bg-slate-50/50 px-1 min-w-0 shrink-0">
+                    <span className="shrink-0">Entrada: {entryDate ? new Date(entryDate).toLocaleDateString('pt-BR') : '___/___/___'}</span>
+                    <span className="text-red-600 font-bold text-[8px] uppercase tracking-tight truncate max-w-[240px] text-right">
+                      {customText || `GARANTIA DE 90 DIAS ${activeCompany?.tradeName || activeCompany?.name || ''}`}
                     </span>
                   </div>
                 </div>

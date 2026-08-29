@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SparePart } from '../types';
 import { getStoredSpareParts, saveSpareParts } from '../utils';
 import { PartsService } from '../services/PartsService';

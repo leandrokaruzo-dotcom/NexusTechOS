@@ -7,10 +7,6 @@ export * from './useAudit';
 // Tenant Hooks
 export * from './useClients';
 export * from './useEmployees';
-export * from './useEquipment';
-export * from './useWorkOrders';
-export * from './useFinancial';
-export * from './useInventory';
 export * from './useParts';
 export * from './useReceipts';
 export * from './useCashFlow';

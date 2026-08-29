@@ -164,11 +164,11 @@ export async function migrateLegacyEmployeesToTenantUsers(
     const migratedUser: TenantUser = {
       id: emp.id || `usr-migrated-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       tenantId: tenantId,
-      uid: empAny.uid || `uid-${emp.id}`,
+      uid: empAny.uid || '',
       name: emp.name || 'Funcionário Legado',
       cpf: emp.document || empAny.cpf || '',
       phone: emp.phone || '',
-      email: emp.email || `${emp.id}@tenant.local`,
+      email: emp.email || '',
       cargo: emp.role || 'Técnico de Campo',
       perfil: newPerfil,
       status: newStatus,

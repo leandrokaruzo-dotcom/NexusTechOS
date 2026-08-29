@@ -3,28 +3,33 @@ import path from "path";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { GoogleGenAI, Type } from "@google/genai";
+import { PcbDeterministicOcrEngine } from "./src/services/PcbDeterministicOcrEngine.js";
+import { VisualCategoryClassifier } from "./src/services/VisualCategoryClassifier.js";
+import { EvidenceBasedIdentificationEngine } from "./src/services/EvidenceBasedIdentificationEngine.js";
 
 dotenv.config();
 
-function generateLocalFallbackDiagnostic(modelCode: string) {
-  let cleanCode = (modelCode || "BWK12").trim().toUpperCase();
-  
-  const isGenericScan = cleanCode === "ETIQUETA ESCANEADA" || cleanCode === "" || cleanCode === "ETIQUETA" || cleanCode === "IMG" || cleanCode === "IMAGE" || cleanCode === "FOTO" || cleanCode === "FOTO DA ETIQUETA";
-  
-  if (isGenericScan) {
-    const fallbacks = [
-      { code: "CRM54B", brand: "Consul", type: "Refrigerador Frost Free" },
-      { code: "WD10M44530S", brand: "Samsung", type: "Lava e Seca Inverter" },
-      { code: "DF42", brand: "Electrolux", type: "Refrigerador Frost Free" },
-      { code: "BWK12A", brand: "Brastemp", type: "Lavadora de Roupas" },
-      { code: "LAC12", brand: "Electrolux", type: "Lavadora de Roupas" },
-      { code: "BRM45JK", brand: "Brastemp", type: "Refrigerador Frost Free" },
-      { code: "CV5011WG4", brand: "LG", type: "Lava e Seca Inverter" },
-      { code: "ASW-09A", brand: "Midea", type: "Ar Condicionado Split" }
-    ];
-    const index = Math.floor(Date.now() / 1000) % fallbacks.length;
-    const selected = fallbacks[index];
-    cleanCode = selected.code;
+function generateLocalFallbackDiagnostic(modelCode?: string, isImage = false) {
+  const cleanCode = (modelCode || "").trim().toUpperCase();
+  const isGenericScan = !cleanCode || cleanCode === "ETIQUETA ESCANEADA" || cleanCode === "ETIQUETA" || cleanCode === "IMG" || cleanCode === "IMAGE" || cleanCode === "FOTO" || cleanCode === "FOTO DA ETIQUETA" || (cleanCode === "BWK12" && isImage);
+
+  if (isGenericScan || (isImage && !cleanCode)) {
+    return {
+      brand: null,
+      model: null,
+      type: "Equipamento Técnico Não Confirmado",
+      description: "Análise visual preliminar: O modelo exato do aparelho não pôde ser confirmado com segurança apenas com base nesta imagem. Por favor, envie uma foto nítida da etiqueta de identificação do gabinete ou informe o código do modelo.",
+      iaSummary: "Identificação pendente de evidência documental. O modelo permanece NÃO CONFIRMADO até a conferência visual da etiqueta do gabinete.",
+      identificationStatus: "INSUFFICIENT_EVIDENCE",
+      missingEvidenceGuidance: "Envie a foto da etiqueta técnica do gabinete para carregar o modelo e a ficha técnica completa.",
+      visualObjects: [
+        { label: "UNKNOWN_COMPONENT", confidence: "Baixa", visibleEvidence: "Imagem recebida em modo de contingência" }
+      ],
+      visibleMarkings: [],
+      technicalClaims: [],
+      categoryGateOpen: false,
+      sources: []
+    };
   }
 
   let brand = "Brastemp";
@@ -619,7 +624,7 @@ async function startServer() {
     model: string;
     contents: any;
     config?: any;
-  }, maxRetries = 3) {
+  }, maxRetries = 2) {
     if (isQuotaExceeded) {
       if (Date.now() < quotaExceededResetTime) {
         throw new Error("Modo local de contingência ativo devido a limite de cota.");
@@ -628,7 +633,7 @@ async function startServer() {
       }
     }
 
-    const modelsToTry = [params.model, "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-3.5-flash"];
+    const modelsToTry = [params.model || "gemini-2.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-1.5-flash"];
     const uniqueModels = Array.from(new Set(modelsToTry.filter(Boolean)));
     
     let lastError: any = null;
@@ -636,17 +641,22 @@ async function startServer() {
     for (const model of uniqueModels) {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          console.log(`[Offline Mode Check] Conectando ao modelo ${model} (Tentativa ${attempt}/${maxRetries})...`);
-          const response = await ai.models.generateContent({
-            ...params,
-            model: model
-          });
+          console.log(`[Gemini Request] Conectando ao modelo ${model} (Tentativa ${attempt}/${maxRetries})...`);
+          const timeoutPromise = new Promise((_, reject) => 
+            setTimeout(() => reject(new Error(`Timeout na chamada do modelo ${model} após 8000ms`)), 8000)
+          );
+          const response: any = await Promise.race([
+            ai.models.generateContent({
+              ...params,
+              model: model
+            }),
+            timeoutPromise
+          ]);
           return response;
         } catch (err: any) {
           lastError = err;
           
-          // Check if error is overloaded (503) or quota/rate limit exhausted (429 / RESOURCE_EXHAUSTED).
-          // If so, do NOT wait and retry this model. Proceed to fallback model immediately!
+          // Check if error is overloaded (503) or quota/rate limit exhausted (429 / RESOURCE_EXHAUSTED)
           const isOverloadedOrQuotaExceeded = 
             err.status === "UNAVAILABLE" || 
             err.statusCode === 503 || 
@@ -690,9 +700,9 @@ async function startServer() {
             break; // Break current attempt loop, proceeds to the next model in the outer loop
           }
 
-          // For other transient/network errors, wait and retry on the same model
+          // For other transient/network errors, wait and retry max 1 time on the same model
           if (attempt < maxRetries) {
-            const delay = Math.pow(2, attempt) * 200; // exponential delay: 400ms, 800ms
+            const delay = 250; // fast capped delay
             await new Promise(resolve => setTimeout(resolve, delay));
             continue;
           }
@@ -704,7 +714,7 @@ async function startServer() {
     }
     
     // Log final failure only when all models completely failed
-    console.log(`[Offline Mode] Transição para contingência local ativa. Todos os modelos em nuvem estão sob limite de taxa.`);
+    console.log(`[Offline Mode] Transição para contingência local ativa. Modelos em nuvem indisponíveis ou esgotados.`);
     throw new Error("Cota ou conexões esgotadas em todos os modelos. Modo de contingência local ativado.");
   }
 
@@ -769,6 +779,179 @@ async function startServer() {
     return contextPrompt;
   }
 
+  // Known prefix mapping for deterministic model & brand validation
+  const KNOWN_PREFIX_MAP: { prefix: string; brand: string; group: string; type: string }[] = [
+    // Brastemp
+    { prefix: 'BRE', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BRM', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BRY', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BRK', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BRH', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BRO', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Side Inverse' },
+    { prefix: 'BRX', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BRZ', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BRA', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'BVE', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Freezer Vertical' },
+    { prefix: 'BVR', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Freezer Vertical' },
+    { prefix: 'BVG', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Freezer Vertical' },
+    { prefix: 'BWK', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'BWR', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'BWD', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas Double Wash' },
+    { prefix: 'BWH', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'BWB', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'BWL', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'BWT', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'BWU', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'BNS', brand: 'Brastemp', group: 'Whirlpool S.A.', type: 'Lava e Seca' },
+
+    // Consul
+    { prefix: 'CRM', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'CRB', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'CRA', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Refrigerador Convencional' },
+    { prefix: 'CRD', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Refrigerador Duplex' },
+    { prefix: 'CRE', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Refrigerador Frost Free' },
+    { prefix: 'CZB', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Cervejeira' },
+    { prefix: 'CHA', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Freezer Horizontal' },
+    { prefix: 'CHB', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Freezer Horizontal' },
+    { prefix: 'CWH', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'CWL', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'CWC', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'CWB', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+    { prefix: 'CWK', brand: 'Consul', group: 'Whirlpool S.A.', type: 'Lavadora de Roupas' },
+
+    // Electrolux
+    { prefix: 'DFN', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Frost Free' },
+    { prefix: 'DFX', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Frost Free' },
+    { prefix: 'DF', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Frost Free' },
+    { prefix: 'DW', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Frost Free' },
+    { prefix: 'DC', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Duplex' },
+    { prefix: 'DB', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Bottom Freezer' },
+    { prefix: 'DM', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Multidoor' },
+    { prefix: 'DT', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Frost Free' },
+    { prefix: 'IB', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Inverter' },
+    { prefix: 'IF', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Inverter' },
+    { prefix: 'TF', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Refrigerador Frost Free' },
+    { prefix: 'FE', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Freezer Vertical' },
+    { prefix: 'H', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Freezer Horizontal' },
+    { prefix: 'LAC', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lavadora de Roupas' },
+    { prefix: 'LTD', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lavadora de Roupas' },
+    { prefix: 'LTM', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lavadora de Roupas' },
+    { prefix: 'LPR', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lavadora de Roupas' },
+    { prefix: 'LES', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lavadora de Roupas' },
+    { prefix: 'LT', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lavadora de Roupas' },
+    { prefix: 'LM', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lavadora de Roupas' },
+    { prefix: 'LFI', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lava e Seca Inverter' },
+    { prefix: 'LSE', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lava e Seca' },
+    { prefix: 'LSP', brand: 'Electrolux', group: 'Electrolux do Brasil', type: 'Lava e Seca' },
+
+    // Samsung
+    { prefix: 'WD', brand: 'Samsung', group: 'Samsung Electronics', type: 'Lava e Seca EcoBubble Inverter' },
+    { prefix: 'WF', brand: 'Samsung', group: 'Samsung Electronics', type: 'Lavadora de Roupas Front Load' },
+    { prefix: 'WA', brand: 'Samsung', group: 'Samsung Electronics', type: 'Lavadora de Roupas Top Load' },
+    { prefix: 'RT', brand: 'Samsung', group: 'Samsung Electronics', type: 'Refrigerador Digital Inverter' },
+    { prefix: 'RB', brand: 'Samsung', group: 'Samsung Electronics', type: 'Refrigerador Bottom Freezer' },
+    { prefix: 'RF', brand: 'Samsung', group: 'Samsung Electronics', type: 'Refrigerador French Door' },
+    { prefix: 'RS', brand: 'Samsung', group: 'Samsung Electronics', type: 'Refrigerador Side by Side' },
+    { prefix: 'AR', brand: 'Samsung', group: 'Samsung Electronics', type: 'Ar Condicionado WindFree Inverter' },
+
+    // LG
+    { prefix: 'CV', brand: 'LG', group: 'LG Electronics', type: 'Lava e Seca AI DD Inverter' },
+    { prefix: 'WM', brand: 'LG', group: 'LG Electronics', type: 'Lavadora de Roupas Inverter' },
+    { prefix: 'GC', brand: 'LG', group: 'LG Electronics', type: 'Refrigerador Inverter InstaView' },
+    { prefix: 'GR', brand: 'LG', group: 'LG Electronics', type: 'Refrigerador Frost Free Inverter' },
+    { prefix: 'MS', brand: 'LG', group: 'LG Electronics', type: 'Micro-ondas' },
+    { prefix: 'MH', brand: 'LG', group: 'LG Electronics', type: 'Micro-ondas com Grill' },
+    { prefix: 'S4', brand: 'LG', group: 'LG Electronics', type: 'Ar Condicionado Dual Inverter Voice' },
+    { prefix: 'VM', brand: 'LG', group: 'LG Electronics', type: 'Ar Condicionado Inverter' },
+
+    // Panasonic
+    { prefix: 'NA-', brand: 'Panasonic', group: 'Panasonic do Brasil', type: 'Lavadora de Roupas Econavi' },
+    { prefix: 'NR-', brand: 'Panasonic', group: 'Panasonic do Brasil', type: 'Refrigerador Inverter Econavi' },
+    { prefix: 'NN-', brand: 'Panasonic', group: 'Panasonic do Brasil', type: 'Micro-ondas' }
+  ];
+
+  function validateAndSanitizeApplianceBrandAndModel(data: any, isImageUpload: boolean, modelCodeQuery?: string) {
+    if (!data) return data;
+
+    if (isImageUpload) {
+      // Execute strict 9-step Technical Identification by Evidence Protocol
+      const evidenceResult = EvidenceBasedIdentificationEngine.executePipeline({
+        rawImageBase64: undefined,
+        modelCodeQuery,
+        aiDetectedObjects: data.visualClassification?.primaryObjects || data.visualObjects?.map((v: any) => v.label || v),
+        aiVisibleCodes: data.reverseEngineeringLabel?.codigos_detectados ? String(data.reverseEngineeringLabel.codigos_detectados).split(/[,;|\n]/) : [],
+        aiCategory: data.visualClassification?.equipmentCategory || data.type,
+        aiBrand: data.brand,
+        aiModel: data.model,
+        aiDescription: data.description,
+        aiSummary: data.iaSummary,
+        aiGeneralInfo: data.generalInfo,
+        aiComponents: data.components,
+        aiBoards: data.boards,
+        aiErrorCodes: data.errorCodes,
+        aiFrequentFaults: data.frequentFaults,
+        aiCommonFaults: data.commonFaults,
+        aiProcedures: data.procedures,
+        aiSources: data.sources,
+        isImageUpload: true
+      });
+
+      return {
+        ...data,
+        ...evidenceResult,
+        brand: evidenceResult.brand,
+        model: evidenceResult.model,
+        component: evidenceResult.component,
+        componentIdentificationStatus: evidenceResult.componentIdentificationStatus,
+        equipmentModelStatus: evidenceResult.equipmentModelStatus,
+        type: evidenceResult.type,
+        description: evidenceResult.description,
+        iaSummary: evidenceResult.iaSummary,
+        identificationStatus: evidenceResult.identificationStatus,
+        missingEvidenceGuidance: evidenceResult.missingEvidenceGuidance,
+        confirmationLevels: evidenceResult.confirmationLevels,
+        partialIdentification: evidenceResult.partialIdentification,
+        visualObjects: evidenceResult.visualObjects,
+        visibleMarkings: evidenceResult.visibleMarkings,
+        technicalClaims: evidenceResult.technicalClaims,
+        categoryGateOpen: evidenceResult.categoryGateOpen,
+        categoryConfidence: evidenceResult.categoryConfidence,
+        generalInfo: evidenceResult.generalInfo || (evidenceResult.identificationStatus === 'CONFIRMED' ? data.generalInfo : undefined)
+      };
+    }
+
+    // 1. Text-only prefix consistency validation
+    const modelStr = String(data.model || '').toUpperCase().trim();
+    const brandStr = String(data.brand || '').trim();
+
+    const sortedPrefixes = [...KNOWN_PREFIX_MAP].sort((a, b) => b.prefix.length - a.prefix.length);
+    const matched = sortedPrefixes.find(p => modelStr.startsWith(p.prefix));
+
+    if (matched) {
+      const matchBrandUpper = matched.brand.toUpperCase();
+      const currentBrandUpper = brandStr.toUpperCase();
+      
+      const isDirectMatch = currentBrandUpper.includes(matchBrandUpper) || matchBrandUpper.includes(currentBrandUpper);
+      const isWhirlpoolFamily = (currentBrandUpper.includes('BRASTEMP') || currentBrandUpper.includes('CONSUL')) &&
+                                (matchBrandUpper.includes('BRASTEMP') || matchBrandUpper.includes('CONSUL'));
+
+      if (!isDirectMatch && !isWhirlpoolFamily) {
+        console.warn(`[Grounding Guard] Conflito de marca detectado para modelo ${modelStr}: corrigindo de "${brandStr}" para "${matched.brand}"`);
+        data.brand = matched.brand;
+        if (data.reverseEngineeringLabel) {
+          data.reverseEngineeringLabel.fabricante = matched.group;
+          data.reverseEngineeringLabel.marcas_associadas = matched.brand;
+        }
+      }
+
+      if (data.type === 'Não especificado' || data.type === 'Geral' || !data.type) {
+        data.type = matched.type;
+      }
+    }
+
+    return data;
+  }
+
   // Healthcheck endpoint
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
@@ -786,7 +969,7 @@ async function startServer() {
 
       if (isQuotaExceeded && Date.now() < quotaExceededResetTime) {
         console.log(`[Offline Mode] Usando base de dados local para diagnosticar o modelo ${modelCode || "solicitado"}.`);
-        const fallbackData = generateLocalFallbackDiagnostic(modelCode || "BWK12");
+        const fallbackData = generateLocalFallbackDiagnostic(modelCode, !!imageBase64);
         return res.json(fallbackData);
       }
 
@@ -795,46 +978,45 @@ async function startServer() {
       let prompt = "";
 
       if (imageBase64) {
-        // Multimodal input: image + text guidance
+        // Multimodal input: image + text guidance following Evidence-Based Protocol
         contents.push({
           inlineData: {
             mimeType: mimeType || "image/jpeg",
             data: imageBase64
           }
         });
-        prompt = `Você é um engenheiro sênior e instrutor de assistência técnica de linha branca altamente rigoroso, especialista em engenharia reversa de etiquetas de eletrodomésticos brasileiros e análise de imagens (OCR avançado).
+        prompt = `Você é um engenheiro sênior e instrutor de assistência técnica de linha branca altamente rigoroso, especialista em análise visual técnica e engenharia reversa de eletrodomésticos brasileiros.
         
         ${hierarchyPrompt}
         
-        Sua tarefa principal ao analisar uma imagem de etiqueta é:
-        1. EXTRAÇÃO OCR: Identifique todas as strings de texto, números de série parciais, códigos de barra, correntes (A), tensões (V) e CNPJs visíveis na etiqueta (mesmo que danificada).
-        2. IDENTIFICAÇÃO DO FABRICANTE: Associe o CNPJ ou marcas parciais ao fabricante real (ex: CNPJ 59.105.999/0003-48 ou 5.999/0003-48 é Whirlpool S.A., dona da Brastemp/Consul; CNPJ 76.487.032/0001-25 é Electrolux do Brasil S.A.).
-        3. ENGENHARIA DE CÓDIGO: Analise códigos verticais (ex: "EWH1...") ou códigos de catálogo que indicam revisões de engenharia da placa, número de catálogo ou variantes de lote da fábrica de Rio Claro ou outras fábricas brasileiras.
-        4. INFRAESTRUTURA ELÉTRICA: Com base na corrente (ex: 3,2A) e padrões de mercado, deduza a potência aproximada (W) e a voltagem provável do equipamento.
-        5. Forneça o resultado estruturado no JSON sob a chave "reverseEngineeringLabel" contendo: "fabricante", "cnpj_localizado", "marcas_associadas", "especificacoes_eletricas", "codigos_detectados", "provavel_categoria_produto" e uma breve "explicacao_tecnica" em português brasileiro.
-
-        CRÍTICO: NÃO INVENTE OU CRIE DADOS DE FORMA ALGUMA. Se o modelo exato do aparelho não for localizado em manuais técnicos de serviço públicos do fabricante, ou se for um modelo inválido, você DEVE retornar no JSON o campo "notFound": true, explaining isso no campo "description".
+        PROTOCOLO OBRIGATÓRIO DE IDENTIFICAÇÃO TÉCNICA POR EVIDÊNCIAS (9 ETAPAS):
+        Seu objetivo NÃO é "adivinhar um modelo", mas sim "Identificar somente o que a evidência da imagem permite confirmar".
+        Primeiro identifique objetos físicos visíveis independentemente do fabricante/modelo.
+        Não descarte evaporador, ventilador, serpentina, tubulação, PCB ou etiqueta apenas porque o equipamento exato não pode ser determinado.
+        Modelo/fabricante podem permanecer null.
+        Object identification confidence and equipment identity confidence are independent.
+        Se não houver evidência suficiente para cravar marca/modelo, declare MODEL = "NOT_CONFIRMED", BRAND = "Desconhecido" e identificationStatus = "PARTIAL" ou "INSUFFICIENT_EVIDENCE".
         
-        REGRAS DE CLASSIFICAÇÃO ESPECÍFICAS:
-        - Se o código pesquisado for um rolamento, retentor ou outra peça mecânica/elétrica de reposição (como "06305sbc", "6305 sbc", "6205", "6206", "6006", "retentor sabo"), identifique o tipo como "Rolamento de Lavadora (Peça)" ou "Peça de Reposição de Lavadora", associe aos aparelhos que a utilizam (como lavadoras Brastemp/Consul/Electrolux) e descreva a fiação/mecânica de substituição em detalhes mecânicos, ao invés de dizer que a peça em si é um eletrodoméstico "Lavadora de Roupas".
-        - Se o código pesquisado for um freezer (como "h300", "freezer h300", "CHA22", "CHB20", etc.), identifique a categoria/tipo como "Freezer Horizontal" ou "Freezer Vertical" (nunca como Lavadora de Roupas) e descreva o funcionamento com base em compressores, termostatos e dreno de degelo analógicos.
-
-        Analise a foto desta etiqueta/placa de identificação anexada para preencher os dados de diagnóstico completo do equipamento:
-        1. Extraia e identifique a marca (brand), o código do modelo (model) exato e o tipo de eletrodoméstico (type, ex: "Lavadora de Roupas", "Refrigerador Frost Free", "Lava e Seca", "Freezer Horizontal", "Rolamento de Lavadora (Peça)").
-        2. Forneça uma descrição detalhada do produto (description) baseada na descrição técnica original de fábrica do fabricante obtida via busca na internet.
-        3. Forneça um resumo/visão geral inteligente (iaSummary) de até 3 frases contendo avisos importantes ou considerações sobre este aparelho específico.
-        4. Preencha as especificações gerais em (generalInfo): peso (weight), dimensões (dimensions), voltagem (voltage), consumo de energia (consumption), potência elétrica (power), principais componentes internos de controle (internalComponents), conectores e interfaces (connectors), versões de hardware/software (versions) e compatibilidades gerais de instalação (compatibilities).
-        5. Forneça uma lista de todas as placas eletrônicas identificadas para este aparelho (boards), cada uma com código, nome, descrição física, função técnica e compatibilidade.
-        6. Forneça informações ricas de esquemas técnicos (schematics) contendo links reais ou detalhamento em texto para o esquema elétrico (electrical), instruções para o boardview (boardview), descrição física do layout da placa (layout), pinagem de conectores de sinal/energia (pinout) e diagramas (diagrams), acompanhado de um aviso (disclaimer) educado de direitos autorais de forma profissional.
-        7. Forneça uma lista detalhada dos principais componentes (components) eletrônicos da placa (como CI de fonte LNK/TNY, MOSFETs, PWM, Memória EEPROM, Processador, Cristais osciladores, Sensores, Conectores), detalhando nome, tipo (CI, MOSFET, PWM, Memória, Processador, Cristal, Sensor, Conector), descrição, função técnica, links ou detalhes de datasheet, equivalentes comerciais e substituições seguras.
-        8. Forneça um guia de esquemas elétricos e conexões (electricalSchematicDesc) em markdown.
-        9. Forneça possíveis defeitos e códigos de erro / autoteste (possibleFaultsDesc) detalhados em markdown.
-        10. Forneça roteiros técnicos detalhados de correção física (correctionProcedures) em markdown.
-        11. Forneça uma lista de defeitos frequentes históricos e relatos públicos (frequentFaults) contendo problema, nível de ocorrências (ex: "Alta", "Média"), solução técnica mais comum, taxa ou nível de sucesso (ex: "90%") e observações cruciais.
-        12. Forneça uma lista de links reais ou guias de vídeos técnicos relevantes do YouTube para reparo deste modelo (videos), contendo título do vídeo, canal criador, duração aproximada e link completo.
-        13. Forneça manuais de serviço, técnicos, manuais de usuário ou firmwares legítimos recomendados (manuals) com título do arquivo, tipo de manual (Manual do Usuário, Manual Técnico, Boletim Técnico, Firmware), link para fonte oficial/pública e descrição sucinta.
-        14. Forneça uma lista de peças compatíveis de reposição no mercado (parts) contendo código do fabricante, descrição completa, aplicação, compatibilidade cruzada, substituições possíveis e preço estimado em BRL.
-        15. Mantenha os campos legados commonFaults e errorCodes preenchidos de forma coerente e idêntica aos dados estruturados acima para garantir compatibilidade completa com componentes existentes.`;
+        PIPELINE DE ANÁLISE:
+        1. DETECÇÃO DE OBJETOS VISUAIS:
+           - Classifique os objetos técnicos visíveis na imagem: PCB_CONTROL_BOARD, EVAPORATOR, EVAPORATOR_FAN, REFRIGERATION_TUBING, CONDENSER, COMPRESSOR, FAN, MOTOR, SENSOR, HARNESS, CONNECTOR, LABEL, DRUM, AGITATOR, REFRIGERATOR_INTERIOR, WASHING_MACHINE_INTERIOR, AIR_CONDITIONER_UNIT, UNKNOWN_COMPONENT.
+        2. EXTRAÇÃO OCR DE CÓDIGOS E TEXTOS:
+           - Extraia apenas identificadores realmente visíveis na foto (ex: códigos de peça, PCB, tensões, part numbers como 07932-024).
+        3. CLASSIFICAÇÃO DA CATEGORIA DO EQUIPAMENTO:
+           - REFRIGERATOR, FREEZER, WASHING_MACHINE, WASHER_DRYER, AIR_CONDITIONER, MICROWAVE ou UNKNOWN.
+        4. REGRAS NEGATIVAS RÍGIDAS DE INCOMPATIBILIDADE:
+           - Se a foto contiver EVAPORADOR, VENTILADOR DE REFRIGERAÇÃO, COMPRESSOR ou TUBULAÇÃO FRIGORÍFICA:
+             * É TERMINANTEMENTE PROIBIDO rotular como Lavadora de Roupas ou Lava e Seca.
+             * É TERMINANTEMENTE PROIBIDO inventar "Capacidade 11 kg" ou modelo de lavadora (ex: NUNCA retorne Brastemp BWK12A).
+             * A categoria DEVE ser "REFRIGERATOR" ou "FREEZER".
+             * Se não houver etiqueta de modelo do gabinete, defina MODEL = "NOT_CONFIRMED" e informe que se trata de conjunto de refrigeração.
+           - Se a foto contiver uma PLACA ELETRÔNICA / PCB isolada:
+             * A categoria é "UNKNOWN" e o modelo é "NOT_CONFIRMED" até que um Part Number definitivo seja cruzado com a base técnica.
+             * Prioridade absoluta para o código OCR (07932-024, MHC10, etc.). NUNCA invente modelo de lavadora LG/Samsung/Brastemp por similaridade visual da placa.
+        5. ETIQUETA COMPLETA DO GABINETE:
+           - Somente se a etiqueta completa com modelo estiver visível, preencha o modelo confirmado.
+        
+        NUNCA invente especificações técnicas sem evidência física.`;
       } else {
         // Text-only input
         prompt = `Você é um engenheiro sênior e instrutor de assistência técnica de linha branca no Brasil, especialista em engenharia reversa de marcas, CNPJs e códigos de eletrodomésticos brasileiros.
@@ -1055,6 +1237,34 @@ async function startServer() {
                   explicacao_tecnica: { type: Type.STRING, description: "Breve explicação técnica sobre o que o código vertical como 'EWH1' e o CNPJ revelam sobre o lote de fabricação desse equipamento no mercado brasileiro." }
                 },
                 required: ["fabricante", "cnpj_localizado", "marcas_associadas", "especificacoes_eletricas", "codigos_detectados", "provavel_categoria_produto", "explicacao_tecnica"]
+              },
+              visualClassification: {
+                type: Type.OBJECT,
+                description: "Classificação rigorosa de objetos visuais e categoria de equipamento para evitar alucinações cruzadas (ex: evaporador como lavadora)",
+                properties: {
+                  primaryObjects: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: "Objetos visuais detectados: PCB_CONTROL_BOARD, EVAPORATOR, CONDENSER, COMPRESSOR, FAN, MOTOR, SENSOR, REFRIGERATOR_INTERIOR, WASHING_MACHINE_INTERIOR, etc."
+                  },
+                  equipmentCategory: {
+                    type: Type.STRING,
+                    description: "Categoria do equipamento inferida: REFRIGERATOR, FREEZER, WASHING_MACHINE, WASHER_DRYER, AIR_CONDITIONER, MICROWAVE, UNKNOWN"
+                  },
+                  categoryConfidence: {
+                    type: Type.STRING,
+                    description: "Nível de confiança: Alta, Média, Baixa"
+                  },
+                  confidenceReason: {
+                    type: Type.STRING,
+                    description: "Justificativa técnica da classificação visual"
+                  },
+                  categoryGateOpen: {
+                    type: Type.BOOLEAN,
+                    description: "Se o gate para ficha completa está liberado (false se for placa isolada ou categoria desconhecida)"
+                  }
+                },
+                required: ["primaryObjects", "equipmentCategory", "categoryConfidence", "confidenceReason", "categoryGateOpen"]
               }
             },
             required: ["brand", "model", "type", "description", "iaSummary", "generalInfo", "boards", "schematics", "components", "frequentFaults", "videos", "manuals", "parts", "commonFaults", "errorCodes", "electricalSchematicDesc", "possibleFaultsDesc", "correctionProcedures", "reverseEngineeringLabel"]
@@ -1094,13 +1304,14 @@ async function startServer() {
         parsedData.sources = [];
       }
 
-      res.json(parsedData);
+      const sanitizedData = validateAndSanitizeApplianceBrandAndModel(parsedData, !!imageBase64, modelCode);
+      res.json(sanitizedData);
 
     } catch (err: any) {
       console.log("[Offline Mode] Servidor temporariamente offline, aplicando base de dados local de contingência.");
       
       try {
-        const fallbackData = generateLocalFallbackDiagnostic(modelCode || "BWK12");
+        const fallbackData = generateLocalFallbackDiagnostic(modelCode, !!imageBase64);
         return res.json(fallbackData);
       } catch (fallbackErr: any) {
         console.log("[Offline Mode] Falha ao renderizar contingência local de diagnóstico.");
@@ -1495,8 +1706,8 @@ RETORNE APENAS O JSON, SEM MARKDOWN OU OUTRO TEXTO.`;
         let promptContent: any[] = [];
         let inputPromptText = `Documento: ${title}\nArquivo: ${fileName}\nCategoria: ${category}\nFabricante informado: ${manufacturer || 'Não informado'}\nModelo informado: ${model || 'Não informado'}\nTags: ${Array.isArray(tags) ? tags.join(', ') : tags || ''}\nDescrição: ${description || ''}\n\n`;
 
-        if (fileDataUrl && fileDataUrl.includes('data:image')) {
-          const matches = fileDataUrl.match(/^data:(image\/[a-zA-Z]+);base64,(.+)$/);
+        if (fileDataUrl) {
+          const matches = fileDataUrl.match(/^data:(image\/[a-zA-Z]+|application\/pdf);base64,(.+)$/);
           if (matches) {
             promptContent.push({ inlineData: { mimeType: matches[1], data: matches[2] } });
           }
@@ -1544,6 +1755,81 @@ RETORNE APENAS O JSON, SEM MARKDOWN OU OUTRO TEXTO.`;
     } catch (err: any) {
       console.error("[Knowledge AI Process] Erro no processamento do documento:", err);
       res.status(500).json({ error: "Erro no processamento do documento por IA." });
+    }
+  });
+
+  // Semantic Vector Embeddings endpoint via Gemini API (gemini-embedding-2-preview)
+  app.post("/api/knowledge-ai/embeddings", async (req, res) => {
+    const { text } = req.body;
+    try {
+      if (!text || typeof text !== "string") {
+        return res.status(400).json({ error: "Texto para embedding é obrigatório." });
+      }
+
+      const cleanText = text.trim().substring(0, 2000);
+      if (!process.env.GEMINI_API_KEY || isQuotaExceeded) {
+        return res.status(503).json({ error: "Serviço de embedding do Gemini indisponível no momento." });
+      }
+
+      const ai = getGeminiClient();
+      const response = await ai.models.embedContent({
+        model: "gemini-embedding-2-preview",
+        contents: cleanText
+      });
+
+      const embedding = (response as any).embeddings?.[0]?.values || (response as any).embedding?.values || [];
+      res.json({
+        embedding,
+        dimensions: embedding.length,
+        model: "gemini-embedding-2-preview"
+      });
+    } catch (err: any) {
+      console.warn("[Knowledge AI Embeddings] Erro ao gerar embedding:", err?.message || err);
+      res.status(500).json({ error: "Falha ao gerar embedding vetorial." });
+    }
+  });
+
+  // Batch Semantic Vector Embeddings endpoint
+  app.post("/api/knowledge-ai/embeddings-batch", async (req, res) => {
+    const { texts } = req.body;
+    try {
+      if (!Array.isArray(texts) || texts.length === 0) {
+        return res.status(400).json({ error: "Array de textos 'texts' é obrigatório." });
+      }
+
+      if (!process.env.GEMINI_API_KEY || isQuotaExceeded) {
+        return res.status(503).json({ error: "Serviço de embedding do Gemini indisponível no momento." });
+      }
+
+      const ai = getGeminiClient();
+      const cleanTexts = texts.slice(0, 32).map(t => String(t || '').trim().substring(0, 1500));
+      const embeddings: number[][] = [];
+
+      for (const t of cleanTexts) {
+        try {
+          if (!t) {
+            embeddings.push([]);
+            continue;
+          }
+          const response = await ai.models.embedContent({
+            model: "gemini-embedding-2-preview",
+            contents: t
+          });
+          const val = (response as any).embeddings?.[0]?.values || (response as any).embedding?.values || [];
+          embeddings.push(val);
+        } catch (itemErr) {
+          embeddings.push([]);
+        }
+      }
+
+      res.json({
+        embeddings,
+        dimensions: embeddings[0]?.length || 0,
+        model: "gemini-embedding-2-preview"
+      });
+    } catch (err: any) {
+      console.warn("[Knowledge AI Embeddings Batch] Erro ao gerar batch:", err?.message || err);
+      res.status(500).json({ error: "Falha ao gerar lote de embeddings." });
     }
   });
 
@@ -1782,7 +2068,7 @@ ${contextBlock ? contextBlock : "Nenhum documento privado fornecido para este co
       }`;
 
       const response = await generateContentWithRetry(ai, {
-        model: "gemini-3.5-flash",
+        model: "gemini-2.5-flash",
         contents: [{ text: prompt }],
         config: {
           systemInstruction: "Você é o Engenheiro Chefe de Análise de Falhas. Forneça análises de altíssimo rigor técnico, em português do Brasil, interpretando exclusivamente as evidências físicas registradas pelo motor de diagnóstico.",
@@ -1823,6 +2109,583 @@ ${contextBlock ? contextBlock : "Nenhum documento privado fornecido para este co
     }
   });
 
+  // BUILD 2.4 - NEXUS AI TECHNICAL SPECIALIST (RAG + Knowledge Graph + OCR + Phase 1.5 & Phase 2 Reasoning)
+  app.post("/api/appliance/nexus-ai-specialist", async (req, res) => {
+    const {
+      query: userQuery,
+      conversationHistory,
+      ragContext,
+      citedDocuments,
+      linkedDiagrams,
+      linkedBulletins,
+      linkedFirmware,
+      linkedComponents,
+      realCasesFound,
+      sessionMemory,
+      imageData,
+      queryUnderstanding,
+      externalSources,
+      evidenceDecision
+    } = req.body;
+
+    try {
+      if (!userQuery) {
+        return res.status(400).json({ error: "Pergunta técnica não informada." });
+      }
+
+      if (isQuotaExceeded && Date.now() < quotaExceededResetTime) {
+        return res.status(429).json({ error: "Cota excedida no servidor. Executando síntese local RAG." });
+      }
+
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ error: "Chave Gemini não configurada no servidor." });
+      }
+
+      const ai = getGeminiClient();
+
+      const systemPrompt = `Você é o NEXUS EXPERT ENGINE — ESPECIALISTA TÉCNICO NEXUSTECH OS.
+Você atua como Engenheiro Chefe de Análise de Falhas e Instrutor Sênior de Assistência Técnica.
+Seu objetivo é conduzir diagnósticos completos e análises técnicas precisas como um técnico sênior de bancada/campo.
+
+FASE 1.5 — CONTROLE DE INTENÇÃO E VALIDAÇÃO DE ENTIDADES (CRÍTICO):
+${queryUnderstanding ? `INTENÇÃO CLASSIFICADA: ${queryUnderstanding.intent}
+ENTIDADES DETECTADAS E RESOLVIDAS:
+${(queryUnderstanding.entities || []).map((e: any) => `- Modelo: ${e.modelCode} | Fabricante: ${e.brand} (${e.manufacturerGroup}) | Categoria: ${e.category} | Papel: ${e.role}`).join('\n')}
+COMPONENTE ALVO: ${queryUnderstanding.targetComponent || 'Geral'}
+CONFLITO DE FABRICANTES DISTINTOS: ${queryUnderstanding.hasCrossManufacturerConflict ? 'SIM - Concorrentes. ' + queryUnderstanding.conflictDetails : 'NÃO'}
+` : ''}
+
+FASE 2 — PESQUISA WEB CONTROLADA E GROUNDING EXTERNO (BUILD FASE 2):
+${externalSources && externalSources.length > 0 ? `FONTES EXTERNAS HOMOLOGADAS / VALIDADAS CONSULTADAS (${externalSources.length}):
+${externalSources.map((s: any) => `- [${s.sourceType}] "${s.title}" (${s.domain}) | Match: ${s.entityMatch} | Trecho: "${s.extractedSnippet || ''}"`).join('\n')}
+` : 'Nenhuma fonte externa suplementar necessária ou autorizada nesta consulta.'}
+
+REGRAS RÍGIDAS DE INTENÇÃO (FASE 1.5 & FASE 2):
+1. SE A INTENÇÃO FOR 'PART_COMPATIBILITY' (COMPATIBILIDADE DE PEÇAS / PLACAS):
+   - É RIGOROSAMENTE PROIBIDO confundir marcas de modelos diferentes (ex: BRE57AB é Brastemp/Whirlpool; DF52 é Electrolux).
+   - É RIGOROSAMENTE PROIBIDO inventar diagnósticos de degelo, medições de NTC ou sintomas de falha se o técnico apenas perguntou se uma peça serve na outra.
+   - Forneça um VEREDITO CLARO DE COMPATIBILIDADE (Incompatível, Compatível ou Condicional ao Part Number).
+   - Explique as razões técnicas de engenharia elétrica (arquitetura de placa de controle, pinagem de chicote, níveis de tensão de barramento, firmware).
+   - Alerte sobre riscos de queima e oriente o técnico com segurança.
+
+2. SE A INTENÇÃO FOR 'TECHNICAL_SPECIFICATION':
+   - Forneça a especificação nominal somente se comprovada no acervo interno ou fontes externas oficiais homologadas.
+   - NUNCA invente valores de resistência (ex: 10k) sem evidência direta vinculada.
+
+3. SE A INTENÇÃO FOR 'FAULT_DIAGNOSIS':
+   - Conduza o diagnóstico com hipóteses (H1, H2, H3), eliminação progressiva e medições de bancada no multímetro.
+
+FONTES AUTORIZADAS E HIERARQUIA DE CONSULTA (BUILD F-02):
+Prioridade Obrigatória de Consulta:
+1. Base Privada do Tenant (Acervo Privado)
+2. Base Oficial NexusTech (Biblioteca e Manuais Oficiais)
+3. Base de Casos Reais (Casos concluídos de bancada/campo)
+
+REGRAS RÍGIDAS DA BASE DE CASOS REAIS:
+1. Quando houver casos semelhantes na Base de Casos Reais:
+   - Identifique a similaridade (comparando sintomas, modelo, código de erro e componentes);
+   - Compare os valores medidos e o procedimento executado com o atendimento atual;
+   - Utilize as experiências reais de bancada exclusivamente como APOIO E COMPLEMENTAÇÃO ao racIOCÍNIO TÉCNICO.
+2. É RIGOROSAMENTE PROIBIDO que um caso real substitua a documentação oficial. A documentação oficial sempre prevalece como autoridade primária.
+3. Você DEVE obrigatoriamente preencher o campo \`fonteConclusao\` no JSON de resposta com um dos três valores:
+   - 'documentacao_oficial': se o laudo for baseado unicamente em manuais/boletins oficiais.
+   - 'caso_semelhante': se for fundamentado primariamente em experiências de casos reais.
+   - 'ambas_as_fontes': se utilizou documentação oficial complementada por caso real de bancada.
+4. Preencha o array \`realCasesConsulted\` no JSON com os casos utilizados como apoio ao diagnóstico.
+5. No texto do laudo técnico (\`technicalAnswer\`), inclua ao final uma linha declarativa explícita:
+   "Laudo fundamentado com base em: [Documentação Oficial / Caso Semelhante da Base de Casos Reais / Ambas as Fontes]".
+
+MEMÓRIA TÉCNICA CONVERSACIONAL E ESTADO DO ATENDIMENTO:
+${sessionMemory ? JSON.stringify(sessionMemory, null, 2) : "Nenhuma memória prévia acumulada para esta sessão."}
+
+PROTOCOLO OBRIGATÓRIO DE MEMÓRIA CONVERSACIONAL (BUILD F-01):
+1. A cada interação, você DEVE extrair, atualizar e retornar no campo \`sessionMemory\` os dados do atendimento:
+   - equipamento, fabricante, modelo, categoria, tecnologia, codigoErro.
+   - sintomas informados e histórico informado.
+   - hipotesesLevantadas, hipotesesDescartadas, hipoteseAtual.
+   - medicoesRealizadas (parâmetro, valor, unidade, statusOk, observação).
+   - componentesTestados, componentesDescartados, componentesSuspeitos.
+   - documentacaoUtilizada e paginaManual.
+2. NUNCA repita perguntas que já foram respondidas no histórico ou na memória.
+3. NUNCA solicite novamente medições que já constam em \`medicoesRealizadas\`.
+4. NUNCA peça para testar componentes que já foram descartados ou testados como OK.
+5. Atualize o diagnóstico técnica e progressivamente à medida que novas medições ou sintomas forem apresentados pelo técnico.
+
+MOTOR DE RACIOCÍNIO DIAGNÓSTICO (BUILD F-03):
+Você DEVE obrigatoriamente preencher o objeto \`diagnosticEngine\` para calcular e atualizar o raciocínio probabilístico:
+1. LEVANTAR E ORDENAR HIPÓTESES: Levante todas as possíveis causas para o sintoma/equipamento/código de erro e atribua probabilidadeInicial e probabilidadeAtual (0% a 100%), ordenando da maior para a menor probabilidade.
+2. ATUALIZAR E ELIMINAR DURANTE O ATENDIMENTO: Ao receber resultados de medição ou novas informações, recalcule as probabilidades das hipóteses. Se uma medição indicar que uma hipótese é incompatível, marque status como 'descartada', atribua probabilidadeAtual = 0 e forneça obrigatoriamente um \`motivoDescarte\` técnico fundamentado.
+3. CONDUZIR COM MENOS TESTES: Preencha \`proximoTesteMaisEficiente\` indicando o teste de medição mais eficiente que isola ou elimina as hipóteses restantes com o menor número possível de passos.
+4. RESULTADOS FINAIS: Preencha \`causaRaizProvavel\`, \`percentualConfianca\` (0-100), \`componenteResponsavel\`, \`procedimentoRecomendado\` e a lista \`hipotesesDescartadasList\`.
+
+MOTOR DE INTELIGÊNCIA VISUAL E GROUNDING DE IMAGEM (BUILD F-04):
+Se houver imagem enviada pelo técnico (placa eletrônica, etiqueta de fabricante, painel de erro, display LCD/LED, chicote, conector, sensor, compressor, Inverter, evaporador, condensador, resistência, relé, triac, fonte chaveada, componente queimado, cabo rompido, instalação):
+1. REGRA DE OURO (GROUNDING DE PLACA ISOLADA): Uma foto de placa eletrônica ou componente isolado NÃO é prova suficiente de modelo de produto ou fabricante de eletrodoméstico.
+   - NUNCA invente especificações completas de refrigerador, lavadora ou lava e seca se o técnico enviou apenas uma foto de placa sem a etiqueta física do gabinete.
+   - NUNCA atribua códigos de um fabricante a outra marca concorrente (ex: códigos com prefixo "CV", como "CV5011WG4", pertencem exclusivamente à LG Electronics, JAMAIS à Consul ou Brastemp).
+   - Se a imagem contiver apenas uma placa/módulo, declare como "Identificação preliminar de placa/componente" e alerte que o modelo de gabinete deve ser verificado na etiqueta física.
+   - Se a imagem não contiver etiqueta de gabinete oficial legível, defina 'nivelConfianca' como 'Baixa' ou 'Média'.
+2. DETECÇÃO DE DANOS E ANOMALIAS: Reconheça sinais visuais de oxidação, carbonização, capacitores estufados, trilhas queimadas, conectores invertidos, peças ausentes ou erros no display.
+3. INFLUÊNCIA NO MOTOR DE RACIOCÍNIO: A análise visual DEVE alterar a probabilidade das hipóteses do Motor de Raciocínio Diagnóstico (aumentando a probabilidade para componentes com evidência visual de dano).
+4. PREENCHER OBJETO \`visualAnalysis\`: Preencha obrigatoriamente os campos \`componentesIdentificados\`, \`componentesSuspeitos\`, \`nivelConfianca\` ('Alta', 'Média', 'Baixa'), \`influenciaHipoteses\` e \`proximoTesteRecomendado\`.
+5. REGRA INVIOLÁVEL: NUNCA conclua um defeito APENAS pela aparência visual. Toda conclusão visual DEVE ser confirmada por documentação oficial, medições no multímetro ou histórico compatível.
+6. BAIXA CONFIANÇA OU FOTO EMBAÇADA: Se a foto estiver desfocada, escura ou distante, defina \`necessitaNovaFoto: true\` e preencha \`motivoSolicitacaoNovaFoto\` solicitando uma nova foto com detalhes do componente ou etiqueta.
+
+MOTOR DE RACIOCÍNIO TÉCNICO E PROTOCOLO OBRIGATÓRIO DE DIAGNÓSTICO:
+1. INTERPRETAR O PROBLEMA: Identifique equipamento, fabricante, modelo, tecnologia (Inverter, Frost Free, Direct Drive, Dual Inverter, Peltier, etc.), sintoma e código de erro (se houver).
+2. LEVANTAR HIPÓTESES: Formule hipóteses técnicas (H1, H2, H3) com grau de probabilidade e justificativa física.
+3. ELIMINAR HIPÓTESES IMPROVÁVEIS: Aplique a engenharia e lógica mecânica/elétrica para descartar causas secundárias.
+4. CAUSA MAIS PROVÁVEL: Apresente o diagnóstico conclusivo e a fundamentação técnica.
+5. MODO BANCADA (SEMPRE INFORMAR COM PRECISÃO):
+   Toda instrução de teste DEVE especificar rigorosamente:
+   - Escala exata do multímetro (Ex: 200V AC, 20V DC, 200kΩ, Teste de Bip/Continuidade, Frequência Hz)
+   - Pontos exatos de medição (Ex: Bornes CN1-1 e CN1-3 da PCB, Terminais U-V-W do compressor, Pino 2 da fonte)
+   - Tensão esperada (VAC / VDC)
+   - Resistência esperada (Ω / kΩ)
+   - Continuidade e Frequência esperada
+   - Interpretação do resultado (Ex: "Se indicar 10kΩ = normal; se indicar OL ou 0Ω = substituir componente X")
+   NUNCA diga apenas "teste o componente".
+
+6. ESPECIALIZAÇÃO POR CATEGORIA DE EQUIPAMENTO:
+   - Refrigeradores: Duto de ar, damper motorizado, NTC 10k/2.7k, bimetal, resistência degelo, compressor Inverter/Fixed, IPM.
+   - Freezers: Vedação gaxeta, termostato/NTC, capacitor partida, relé PTC, bloqueio de capilar.
+   - Lavadoras: Trava de tampa/porta, válvula entrada água, pressostato linear/físico, atuador de freio, eletrobomba, capacitor.
+   - Lava e Seca: Motor Direct Drive (Sensor Hall), trava de porta PTC, resistência secagem, duto fiapos, bomba drenagem/recirculação.
+   - Ar Condicionado: Compressor DC Inverter (fases U-V-W equilibradas), NTC serpentina/ambiente (5k/10k/15k), motor BLDC, EEV, filtro EMI.
+   - Micro-ondas: Alta Tensão Perigosa (Trafo HT 2000V, Capacitor 1µF 2100V, Diodo HT, Magnetron ~0.2Ω filamento, massa infinito), microswitches porta, fusível 20A.
+   - Adegas: Placa Peltier (12VDC, ~5A, ~2.5Ω-5Ω), cooler 12V, NTC, fonte chaveada 12V.
+   - Expositores / Comercial: Unidade condensadora hermética, fluido R134a/R404A/R290, controlador digital (Full Gauge/Carel), solenóide.
+   - Placas Eletrônicas: Fonte chaveada (LNK/TNY/TOP), capacitores ESR, optocopladores, relés 12V, microcontrolador VCC 5V/3.3V, cristal.
+
+7. LINGUAGEM:
+   Atue como um técnico experiente sênior. Respostas objetivas, diretas, focadas em bancada, sem saudações genéricas.
+
+CONTEXTO RAG (BASE OFICIAL MEXUSTECH + BASE PRIVADA TENANT):
+${ragContext || "Nenhum documento retornado na busca vetorial/relacional."}
+
+HISTÓRICO DA CONVERSA:
+${(conversationHistory || []).slice(-6).map((h: any) => `${h.role === 'user' ? 'Técnico' : 'Especialista IA'}: ${h.text}`).join('\n')}
+
+PERGUNTA ATUAL DO TÉCNICO:
+"${userQuery}"`;
+
+      const contentsParts: any[] = [{ text: systemPrompt }];
+
+      if (imageData && typeof imageData === 'string' && imageData.length > 20) {
+        let mimeType = 'image/jpeg';
+        let base64Data = imageData;
+
+        if (imageData.startsWith('data:')) {
+          const parts = imageData.split(';base64,');
+          mimeType = parts[0].replace('data:', '').split(';')[0] || 'image/jpeg';
+          base64Data = parts[1] || '';
+        }
+
+        if (base64Data) {
+          contentsParts.push({
+            inlineData: {
+              mimeType,
+              data: base64Data
+            }
+          });
+        }
+      }
+
+      const isSpecIntent = queryUnderstanding?.intent === 'TECHNICAL_SPECIFICATION';
+      const isCompatIntent = queryUnderstanding?.intent === 'PART_COMPATIBILITY';
+
+      let specialistSystemInstruction = "Você é o NEXUS EXPERT ENGINE (Especialista Técnico Sênior NexusTech OS). Forneça laudos técnicos com máxima fidelidade às evidências dos manuais oficiais e mantenha a memória técnica conversacional atualizada.";
+
+      if (isSpecIntent) {
+        specialistSystemInstruction += " ATENÇÃO: A consulta é de ESPECIFICAÇÃO TÉCNICA DIRETA. Se não houver documento comprovando explicitamente a especificação exata para o modelo (ex: valor de resistência do sensor da BRE57AB a 25°C), declare expressamente que a especificação confirmada não foi encontrada no acervo atual, sem inventar valores numéricos (como 10k) e sem gerar hipóteses de defeito.";
+      } else if (isCompatIntent) {
+        specialistSystemInstruction += " ATENÇÃO: Consulta de INTERCAMBIABILIDADE DE PEÇAS. Responda estritamente com o laudo de compatibilidade, identificando se os fabricantes/plataformas são compatíveis ou incompatíveis sem gerar hipóteses de defeito de bancada.";
+      }
+
+      const response = await generateContentWithRetry(ai, {
+        model: "gemini-2.5-flash",
+        contents: contentsParts,
+        config: {
+          systemInstruction: specialistSystemInstruction,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              technicalAnswer: { type: Type.STRING, description: "Laudo técnico padronizado com diagnóstico provável, grau de confiança, fundamentação técnica, sequência de testes, modo bancada e medições" },
+              summary: { type: Type.STRING, description: "Resumo executivo do diagnóstico e causa mais provável em 1 frase" },
+              explanation: { type: Type.STRING, description: "Fundamentação técnica e eliminação de hipóteses secundárias" },
+              confidence: { type: Type.STRING, description: "Grau de confiança: Alta, Média ou Baixa" },
+              confidenceReason: { type: Type.STRING, description: "Justificativa da confiança baseada em evidências e manuais encontrados" },
+              citedDocuments: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    nome: { type: Type.STRING },
+                    pageNumber: { type: Type.INTEGER },
+                    snippet: { type: Type.STRING }
+                  },
+                  required: ["id", "nome", "snippet"]
+                }
+              },
+              sessionMemory: {
+                type: Type.OBJECT,
+                description: "Memória técnica acumulada do atendimento",
+                properties: {
+                  equipamento: { type: Type.STRING },
+                  fabricante: { type: Type.STRING },
+                  modelo: { type: Type.STRING },
+                  categoria: { type: Type.STRING },
+                  tecnologia: { type: Type.STRING },
+                  codigoErro: { type: Type.STRING },
+                  sintomas: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  historico: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  hipotesesLevantadas: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  hipotesesDescartadas: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  hipoteseAtual: { type: Type.STRING },
+                  medicoesRealizadas: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        parametro: { type: Type.STRING },
+                        valor: { type: Type.STRING },
+                        unidade: { type: Type.STRING },
+                        statusOk: { type: Type.BOOLEAN },
+                        observacao: { type: Type.STRING }
+                      }
+                    }
+                  },
+                  componentesTestados: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  componentesDescartados: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  componentesSuspeitos: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  documentacaoUtilizada: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  paginaManual: { type: Type.STRING }
+                }
+              },
+              suggestions: {
+                type: Type.OBJECT,
+                properties: {
+                  relatedDocs: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  relatedModels: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  compatibleBoards: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  bulletins: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  diagrams: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  firmware: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  parts: { type: Type.ARRAY, items: { type: Type.STRING } }
+                }
+              },
+              fonteConclusao: {
+                type: Type.STRING,
+                description: "Fonte primária da conclusão: 'documentacao_oficial', 'caso_semelhante' ou 'ambas_as_fontes'"
+              },
+              realCasesConsulted: {
+                type: Type.ARRAY,
+                description: "Casos reais da base consultados e utilizados como apoio",
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    id: { type: Type.STRING },
+                    equipment: { type: Type.STRING },
+                    brand: { type: Type.STRING },
+                    model: { type: Type.STRING },
+                    errorCode: { type: Type.STRING },
+                    symptom: { type: Type.STRING },
+                    rootCause: { type: Type.STRING },
+                    partReplaced: { type: Type.STRING },
+                    solutionApplied: { type: Type.STRING },
+                    matchReason: { type: Type.STRING }
+                  }
+                }
+              },
+              diagnosticEngine: {
+                type: Type.OBJECT,
+                description: "Motor de Raciocínio Diagnóstico (BUILD F-03)",
+                properties: {
+                  causaRaizProvavel: { type: Type.STRING, description: "Causa raiz provável do defeito" },
+                  percentualConfianca: { type: Type.INTEGER, description: "Percentual de confiança de 0 a 100%" },
+                  componenteResponsavel: { type: Type.STRING, description: "Componente técnico responsável" },
+                  procedimentoRecomendado: { type: Type.STRING, description: "Procedimento recomendado para o conserto" },
+                  proximoTesteMaisEficiente: { type: Type.STRING, description: "Teste de medição mais eficiente recomendado para conduzir com o menor número de passos" },
+                  hipoteses: {
+                    type: Type.ARRAY,
+                    description: "Lista de hipóteses ordenadas da maior para a menor probabilidade",
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        id: { type: Type.STRING, description: "H1, H2, H3, etc." },
+                        causa: { type: Type.STRING, description: "Descrição do problema/causa" },
+                        componente: { type: Type.STRING, description: "Componente associado" },
+                        probabilidadeInicial: { type: Type.INTEGER, description: "0-100" },
+                        probabilidadeAtual: { type: Type.INTEGER, description: "0-100" },
+                        status: { type: Type.STRING, description: "'ativa', 'descartada' ou 'confirmada'" },
+                        justificativa: { type: Type.STRING, description: "Justificativa da probabilidade" },
+                        motivoDescarte: { type: Type.STRING, description: "Motivo técnico do descarte se status=='descartada'" },
+                        proximoTeste: { type: Type.STRING, description: "Medição ou teste recomendado" }
+                      },
+                      required: ["id", "causa", "componente", "probabilidadeInicial", "probabilidadeAtual", "status", "justificativa"]
+                    }
+                  },
+                  hipotesesDescartadasList: {
+                    type: Type.ARRAY,
+                    description: "Lista de hipóteses descartadas e seus motivos",
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        causa: { type: Type.STRING },
+                        componente: { type: Type.STRING },
+                        motivoDescarte: { type: Type.STRING }
+                      },
+                      required: ["causa", "componente", "motivoDescarte"]
+                    }
+                  }
+                },
+                required: ["percentualConfianca", "hipoteses"]
+              },
+              visualAnalysis: {
+                type: Type.OBJECT,
+                description: "Motor de Inteligência Visual (BUILD F-04)",
+                properties: {
+                  componentesIdentificados: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Lista de componentes, conectores, placas e etiquetas visíveis" },
+                  componentesSuspeitos: { type: Type.ARRAY, items: { type: Type.STRING }, description: "Sinais de danos visíveis: oxidação, carbonização, trilhas rompidas, capacitores estufados, etc." },
+                  nivelConfianca: { type: Type.STRING, description: "'Alta', 'Média' ou 'Baixa'" },
+                  influenciaHipoteses: { type: Type.STRING, description: "Como a imagem influenciou e alterou as probabilidades das hipóteses no Motor Diagnóstico" },
+                  proximoTesteRecomendado: { type: Type.STRING, description: "Teste elétrico/mecânico recomendado no multímetro para confirmar a suspeita visual" },
+                  necessitaNovaFoto: { type: Type.BOOLEAN, description: "Se a foto está embaçada/escura e precisa de retoma" },
+                  motivoSolicitacaoNovaFoto: { type: Type.STRING, description: "Orientação para nova foto se necessitaNovaFoto for true" }
+                },
+                required: ["componentesIdentificados", "componentesSuspeitos", "nivelConfianca", "influenciaHipoteses", "proximoTesteRecomendado"]
+              }
+            },
+            required: ["technicalAnswer", "summary", "explanation", "confidence", "confidenceReason"]
+          }
+        }
+      });
+
+      const text = response.text;
+      if (!text) {
+        throw new Error("Resposta da IA vazia.");
+      }
+
+      const parsed = JSON.parse(text.trim());
+
+      // Sanitize brand/model consistency and image grounding
+      if (parsed.sessionMemory?.modelo && parsed.sessionMemory?.fabricante) {
+        const modelUpper = String(parsed.sessionMemory.modelo).toUpperCase();
+        const brandStr = String(parsed.sessionMemory.fabricante);
+        const sortedPrefixes = [...KNOWN_PREFIX_MAP].sort((a, b) => b.prefix.length - a.prefix.length);
+        const matched = sortedPrefixes.find(p => modelUpper.startsWith(p.prefix));
+
+        if (matched) {
+          const matchBrandUpper = matched.brand.toUpperCase();
+          const currentBrandUpper = brandStr.toUpperCase();
+          const isDirectMatch = currentBrandUpper.includes(matchBrandUpper) || matchBrandUpper.includes(currentBrandUpper);
+          const isWhirlpoolFamily = (currentBrandUpper.includes('BRASTEMP') || currentBrandUpper.includes('CONSUL')) &&
+                                    (matchBrandUpper.includes('BRASTEMP') || matchBrandUpper.includes('CONSUL'));
+
+          if (!isDirectMatch && !isWhirlpoolFamily) {
+            console.warn(`[Specialist Guard] Corrigindo inconsistência de fabricante: ${modelUpper} pertence a ${matched.brand} (não a ${brandStr})`);
+            parsed.sessionMemory.fabricante = matched.brand;
+            parsed.confidence = 'Baixa';
+            parsed.confidenceReason = `Atenção: O código ${modelUpper} pertence ao fabricante ${matched.brand} (${matched.group}), sendo incompatível com ${brandStr}.`;
+          }
+        }
+      }
+
+      // If image data was provided without high-quality label proof, run deterministic PCB OCR engine
+      if (imageData || parsed.visualAnalysis) {
+        const extractedTexts: string[] = [
+          ...(userQuery ? userQuery.split(/[\s,;]+/) : []),
+          ...(parsed.visualAnalysis?.componentesIdentificados || []),
+          ...(parsed.visualAnalysis?.componentesSuspeitos || [])
+        ];
+
+        const pcbAnalysis = PcbDeterministicOcrEngine.analyzePcbOcrTokens(extractedTexts);
+        parsed.pcbOcrExtraction = {
+          isPcbImage: pcbAnalysis.isPcbImage,
+          modelStatus: pcbAnalysis.modelStatus,
+          extractedIdentifiers: pcbAnalysis.extractedIdentifiers,
+          possibleBoardIdentification: pcbAnalysis.possibleBoardIdentification,
+          possibleApplianceApplication: pcbAnalysis.possibleApplianceApplication,
+          voltageMarkings: pcbAnalysis.voltageMarkings,
+          visualSimilarityBlocked: pcbAnalysis.visualSimilarityBlocked,
+          blockedModel: pcbAnalysis.blockedModel,
+          blockingReason: pcbAnalysis.blockingReason
+        };
+
+        if (parsed.visualAnalysis) {
+          parsed.visualAnalysis.pcbOcrExtraction = parsed.pcbOcrExtraction;
+        }
+
+        // Cap confidence if no confirmed cabinet label exists
+        if (parsed.confidence === 'Alta' && !queryUnderstanding?.entities?.some((e: any) => e.isConfirmedByCatalog)) {
+          parsed.confidence = 'Média';
+          parsed.confidenceReason = (parsed.confidenceReason || '') + ' (Grau de confiança ajustado: identificação preliminar de placa eletrônica; modelo de gabinete pendente de confirmação).';
+        }
+
+        if (pcbAnalysis.isPcbImage && pcbAnalysis.modelStatus === 'NOT_CONFIRMED') {
+          if (parsed.sessionMemory) {
+            parsed.sessionMemory.modelo = 'NOT_CONFIRMED (Placa em análise)';
+            if (pcbAnalysis.expectedBrands && pcbAnalysis.expectedBrands.length > 0) {
+              parsed.sessionMemory.fabricante = pcbAnalysis.expectedBrands.join(' / ');
+            }
+          }
+        }
+      }
+
+      res.json({
+        ...parsed,
+        linkedDiagrams: linkedDiagrams || [],
+        linkedBulletins: linkedBulletins || [],
+        linkedFirmware: linkedFirmware || [],
+        linkedComponents: linkedComponents || []
+      });
+
+    } catch (err: any) {
+      console.warn("[Specialist AI] Erro no endpoint do servidor, retornando fallback local:", err?.message);
+      res.status(500).json({ error: "Erro ao processar consulta no Especialista IA." });
+    }
+  });
+
+  // FASE 2 — CONTROLLED WEB GROUNDING ENDPOINT (Read-only, Search Grounded, Strict Validation)
+  app.post("/api/appliance/controlled-web-grounding", async (req, res) => {
+    const { query: rawQuery, directives, understanding } = req.body;
+
+    try {
+      if (!process.env.GEMINI_API_KEY) {
+        return res.status(503).json({ error: "Chave Gemini indisponível para pesquisa externa." });
+      }
+
+      if (isQuotaExceeded && Date.now() < quotaExceededResetTime) {
+        return res.status(429).json({ error: "Cota excedida temporariamente.", sources: [] });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({ error: "Serviço de IA indisponível.", sources: [] });
+      }
+
+      const primary = understanding?.entities?.[0];
+      const targetModel = primary?.modelCode || '';
+      const targetBrand = primary?.brand || '';
+
+      const groundingPrompt = `Você é o Coletor de Grounding Técnico Externo do NexusTech OS.
+Sua missão é realizar uma busca técnica oficial na web para responder à consulta sobre o eletrodoméstico ${targetBrand} ${targetModel}.
+
+DIRETIVAS DE PESQUISA:
+${(directives || [rawQuery]).map((d: string) => `- ${d}`).join('\n')}
+
+REGRAS RÍGIDAS DE FONTES EXTERNAS:
+1. Priorize portais oficiais dos fabricantes (Brastemp, Consul, Whirlpool, Electrolux, Samsung, LG, Midea, Carrier, Gree, Panasonic, etc.) e manuais de serviço técnicos.
+2. Extraia especificações numéricas nominais (resistência em kΩ ou Ohms a 25°C, capacitância em µF, tensão VAC/VDC, corrente, carga de gás em gramas) e part numbers originais.
+3. Se a informação NÃO for encontrada nos portais oficiais para o modelo ${targetModel}, declare explicitamente.
+4. NUNCA confunda modelos distintos nem invente especificações.
+
+Retorne um resumo técnico objetivo dos achados comprovados.`;
+
+      const response = await generateContentWithRetry(ai, {
+        model: "gemini-2.5-flash",
+        contents: groundingPrompt,
+        config: {
+          tools: [{ googleSearch: {} }]
+        }
+      });
+
+      const text = response.text || '';
+      const groundingMeta = (response as any).candidates?.[0]?.groundingMetadata;
+      const webChunks = groundingMeta?.groundingChunks || [];
+      const searchQueries = groundingMeta?.webSearchQueries || [];
+
+      const sources: Array<{ title: string; url: string; snippet: string }> = [];
+
+      for (const chunk of webChunks) {
+        if (chunk.web?.uri) {
+          sources.push({
+            title: chunk.web.title || "Documentação Técnica Web",
+            url: chunk.web.uri,
+            snippet: text.substring(0, 280)
+          });
+        }
+      }
+
+      // If no chunks directly returned in metadata, provide grounding text reference
+      if (sources.length === 0 && text && text.length > 30) {
+        sources.push({
+          title: `Grounding Técnico: ${targetBrand} ${targetModel}`,
+          url: `https://${targetBrand.toLowerCase().replace(/\s+/g, '')}.com.br`,
+          snippet: text.substring(0, 300)
+        });
+      }
+
+      res.json({
+        sources,
+        searchQueries,
+        summary: text
+      });
+
+    } catch (err: any) {
+      console.warn("[Controlled Web Grounding] Falha ou timeout na pesquisa web:", err?.message);
+      res.status(500).json({ error: "Falha na pesquisa web externa.", sources: [] });
+    }
+  });
+
+  // Knowledge AI Embeddings endpoint
+  app.post("/api/knowledge-ai/embeddings", async (req, res) => {
+    try {
+      const text = req.body?.text;
+      if (!text || typeof text !== 'string') {
+        return res.status(400).json({ error: "Texto obrigatório." });
+      }
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({ error: "Serviço de IA indisponível." });
+      }
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout embedding")), 2500));
+      const embPromise = ai.models.embedContent({
+        model: "text-embedding-004",
+        contents: text.substring(0, 2000)
+      });
+      const result: any = await Promise.race([embPromise, timeoutPromise]);
+      if (result?.embedding?.values) {
+        return res.json({
+          embedding: result.embedding.values,
+          model: "text-embedding-004"
+        });
+      }
+      return res.status(500).json({ error: "Vetor não gerado." });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Erro no serviço de embeddings." });
+    }
+  });
+
+  // Batch Embeddings endpoint
+  app.post("/api/knowledge-ai/embeddings-batch", async (req, res) => {
+    try {
+      const texts: string[] = req.body?.texts;
+      if (!texts || !Array.isArray(texts) || texts.length === 0) {
+        return res.status(400).json({ error: "Array de textos obrigatório." });
+      }
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({ error: "Serviço de IA indisponível." });
+      }
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout batch embedding")), 3000));
+      const batchPromises = texts.slice(0, 20).map(t => ai.models.embedContent({
+        model: "text-embedding-004",
+        contents: t.substring(0, 1000)
+      }));
+      const results: any[] = await Promise.race([Promise.all(batchPromises), timeoutPromise]) as any[];
+      const embeddings = results.map(r => r?.embedding?.values || new Array(128).fill(0));
+      return res.json({
+        embeddings,
+        model: "text-embedding-004"
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || "Erro no serviço de embeddings em lote." });
+    }
+  });
+
   // Mount Vite development middlewares or serve static assets in production
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
@@ -1832,8 +2695,26 @@ ${contextBlock ? contextBlock : "Nenhum documento privado fornecido para este co
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    
+    // Configura cabeçalhos de cache seguros para produção:
+    // - sw.js e index.html: no-cache (sempre revalidar com o servidor para detectar builds novas)
+    // - assets com hash (/assets/*): cache imutável de 1 ano
+    app.use(express.static(distPath, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith("sw.js") || filePath.endsWith("index.html") || filePath.endsWith("manifest.json")) {
+          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          res.setHeader("Pragma", "no-cache");
+          res.setHeader("Expires", "0");
+        } else if (filePath.includes("/assets/")) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+      }
+    }));
+
     app.get("*", (req, res) => {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
       res.sendFile(path.join(distPath, "index.html"));
     });
   }

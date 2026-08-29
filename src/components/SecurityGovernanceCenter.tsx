@@ -47,6 +47,7 @@ import {
   SecuritySeverity
 } from '../types';
 import { SecurityGovernanceService } from '../services/SecurityGovernanceService';
+import { IdentityCore, PlatformSuperAdmin } from '../core/identity';
 
 interface SecurityGovernanceCenterProps {
   onShowNotification?: (title: string, message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -63,7 +64,52 @@ export const SecurityGovernanceCenter: React.FC<SecurityGovernanceCenterProps> =
   const companyName = currentCompany?.name || 'Eletro Refrigeração SP';
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<'overview' | 'iam' | 'privacy' | 'crypto' | 'threats' | 'policies' | 'tests'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'superadmins' | 'iam' | 'privacy' | 'crypto' | 'threats' | 'policies' | 'tests'>('overview');
+
+  // Super Administrators State (IdentityCore)
+  const [superAdmins, setSuperAdmins] = useState<PlatformSuperAdmin[]>(() => IdentityCore.getSuperAdmins());
+  const [newSuperAdminEmail, setNewSuperAdminEmail] = useState('');
+  const [newSuperAdminName, setNewSuperAdminName] = useState('');
+
+  // Add Super Administrator
+  const handleAddSuperAdminSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSuperAdminEmail.trim()) {
+      onShowNotification?.('Atenção', 'Informe o e-mail do novo Super Administrador.', 'warning');
+      return;
+    }
+    try {
+      const added = IdentityCore.addSuperAdmin(newSuperAdminEmail, newSuperAdminName, 'Super Administrator');
+      setSuperAdmins(IdentityCore.getSuperAdmins());
+      setNewSuperAdminEmail('');
+      setNewSuperAdminName('');
+      onShowNotification?.('Super Administrador Adicionado', `O e-mail ${added.email} foi cadastrado como Super Administrador com sucesso.`, 'success');
+    } catch (err: any) {
+      onShowNotification?.('Erro ao Adicionar', err?.message || 'Falha ao cadastrar Super Administrador.', 'error');
+    }
+  };
+
+  // Toggle Super Administrator Active Status
+  const handleToggleSuperAdminStatus = (idOrEmail: string, currentActive: boolean) => {
+    try {
+      IdentityCore.toggleSuperAdminStatus(idOrEmail, !currentActive);
+      setSuperAdmins(IdentityCore.getSuperAdmins());
+      onShowNotification?.('Status Atualizado', 'Status do Super Administrador alterado com sucesso.', 'success');
+    } catch (err: any) {
+      onShowNotification?.('Atenção', err?.message || 'Não foi possível alterar o status.', 'error');
+    }
+  };
+
+  // Remove Super Administrator
+  const handleRemoveSuperAdmin = (idOrEmail: string) => {
+    try {
+      IdentityCore.removeSuperAdmin(idOrEmail);
+      setSuperAdmins(IdentityCore.getSuperAdmins());
+      onShowNotification?.('Removido', 'Super Administrador removido do acervo de acesso.', 'warning');
+    } catch (err: any) {
+      onShowNotification?.('Atenção', err?.message || 'Erro ao remover Super Administrador.', 'error');
+    }
+  };
 
   // State Data
   const [sessions, setSessions] = useState<UserSessionInfo[]>([]);
@@ -224,6 +270,18 @@ export const SecurityGovernanceCenter: React.FC<SecurityGovernanceCenterProps> =
           </button>
 
           <button
+            onClick={() => setActiveTab('superadmins')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap ${
+              activeTab === 'superadmins'
+                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+                : 'bg-zinc-900/80 text-zinc-400 hover:text-white border border-zinc-800'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            Super Administradores ({superAdmins.filter(s => s.active).length})
+          </button>
+
+          <button
             onClick={() => setActiveTab('iam')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap ${
               activeTab === 'iam'
@@ -370,6 +428,148 @@ export const SecurityGovernanceCenter: React.FC<SecurityGovernanceCenterProps> =
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB SUPERADMINS: PLATFORM SUPER ADMINISTRATORS (IDENTITY CORE) */}
+      {activeTab === 'superadmins' && (
+        <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Header Banner */}
+          <div className="bg-gradient-to-r from-emerald-950/40 via-zinc-950 to-indigo-950/40 border border-emerald-500/30 rounded-2xl p-6 relative overflow-hidden">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-black uppercase tracking-wider border border-emerald-500/30">
+                    Isolamento Platform × Tenant
+                  </span>
+                  <span className="text-zinc-400 text-xs font-mono">• BUILD G-06A</span>
+                </div>
+                <h2 className="text-xl font-black text-white">Super Administradores da Plataforma NexusTech OS</h2>
+                <p className="text-xs text-zinc-400 mt-1 max-w-2xl">
+                  Gerencie os Super Administradores com acesso exclusivo ao Platform Core. Toda autorização é validada centralmente pelo <code className="text-emerald-300 font-mono">IdentityCore</code>.
+                </p>
+              </div>
+
+              <div className="bg-zinc-900/90 border border-zinc-800 rounded-xl p-3.5 text-right min-w-[180px]">
+                <span className="text-[10px] font-bold text-zinc-400 block uppercase">SuperAdmins Ativos</span>
+                <span className="text-2xl font-black text-emerald-400">{superAdmins.filter(s => s.active).length} / {superAdmins.length}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Form to Add New Super Administrator */}
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 space-y-4">
+            <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-emerald-400" />
+              Promover / Cadastrar Novo Super Administrador
+            </h3>
+            <p className="text-xs text-zinc-400">
+              Novos e-mails cadastrados aqui serão reconhecidos automaticamente pelo <span className="text-emerald-400 font-bold">IdentityCore</span> no próximo login, concedendo acesso restrito à Plataforma sem necessidade de alterar o código-fonte.
+            </p>
+
+            <form onSubmit={handleAddSuperAdminSubmit} className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+              <div>
+                <label className="text-[10px] font-bold text-zinc-400 block mb-1">Nome do Administrador</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Carlos Silva"
+                  value={newSuperAdminName}
+                  onChange={e => setNewSuperAdminName(e.target.value)}
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-zinc-400 block mb-1">E-mail de Acesso *</label>
+                <input
+                  type="email"
+                  required
+                  placeholder="Ex: carlos.silva@nexustech.app"
+                  value={newSuperAdminEmail}
+                  onChange={e => setNewSuperAdminEmail(e.target.value)}
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl transition shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  Cadastrar Super Administrator
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Super Administrators List */}
+          <div className="bg-zinc-950 border border-zinc-800 rounded-2xl overflow-hidden shadow-xl">
+            <div className="p-4 border-b border-zinc-800 flex items-center justify-between">
+              <h3 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-2">
+                <Shield className="w-4 h-4 text-indigo-400" />
+                Super Administradores Registrados ({superAdmins.length})
+              </h3>
+              <span className="text-[11px] font-mono text-zinc-500">IdentityCore Authority</span>
+            </div>
+
+            <div className="divide-y divide-zinc-800/80">
+              {superAdmins.map((admin) => (
+                <div key={admin.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-zinc-900/40 transition">
+                  <div className="flex items-center gap-3">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center font-black text-sm ${
+                      admin.active 
+                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' 
+                        : 'bg-zinc-800 text-zinc-500 border border-zinc-700'
+                    }`}>
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-white">{admin.name}</span>
+                        {admin.email.toLowerCase() === 'leandro.karuzo@gmail.com' && (
+                          <span className="px-2 py-0.5 bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded text-[9px] font-black uppercase">
+                            Initial Bootstrap Admin
+                          </span>
+                        )}
+                        <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase ${
+                          admin.active 
+                            ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                            : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'
+                        }`}>
+                          {admin.active ? 'Ativo' : 'Inativo'}
+                        </span>
+                      </div>
+                      <span className="text-xs font-mono text-zinc-400 block mt-0.5">{admin.email}</span>
+                      <span className="text-[10px] text-zinc-500 block">Cadastrado em {new Date(admin.createdAt).toLocaleDateString('pt-BR')} por {admin.createdBy || 'Sistema'}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleToggleSuperAdminStatus(admin.id, admin.active)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border ${
+                        admin.active
+                          ? 'bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/20'
+                          : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/20'
+                      }`}
+                    >
+                      {admin.active ? 'Desativar' : 'Ativar'}
+                    </button>
+
+                    <button
+                      onClick={() => handleRemoveSuperAdmin(admin.id)}
+                      className="px-3 py-1.5 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 rounded-lg text-xs font-bold transition flex items-center gap-1.5"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Remover
+                    </button>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

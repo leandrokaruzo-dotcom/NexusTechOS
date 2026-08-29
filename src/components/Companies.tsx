@@ -1,5 +1,7 @@
 import React, { useState, useRef } from 'react';
-import { Company } from '../types';
+import { collection, query, where, getDocs, doc, getDoc, writeBatch } from 'firebase/firestore';
+import { db } from '../firebase';
+import { Company, LicenseType } from '../types';
 import {
   Building2,
   Plus,
@@ -98,6 +100,7 @@ export default function Companies({
   const [isWizardOpen, setIsWizardOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
+  const [licenseType, setLicenseType] = useState<LicenseType>('commercial');
   const [companyToDelete, setCompanyToDelete] = useState<string | null>(null);
 
   // Migration Assistant State
@@ -167,10 +170,17 @@ export default function Companies({
   const [sendCopyActive, setSendCopyActive] = useState(false);
   const [copyPhones, setCopyPhones] = useState('');
 
-  // Admin User Fields
+  // Admin User Fields & Binding State
   const [adminName, setAdminName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
+  const [isSearchingUser, setIsSearchingUser] = useState(false);
+  const [adminLookupStatus, setAdminLookupStatus] = useState<'idle' | 'found' | 'not_found' | 'error'>('idle');
+  const [adminLookupError, setAdminLookupError] = useState<string | null>(null);
+  const [foundUser, setFoundUser] = useState<{ uid: string; name: string; email: string; role?: string } | null>(null);
+  const [boundAdminInfo, setBoundAdminInfo] = useState<{ uid: string; name: string; email: string; status: string } | null>(null);
+  const [alreadyBoundWarning, setAlreadyBoundWarning] = useState<string | null>(null);
+  const [isBindingAdmin, setIsBindingAdmin] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
@@ -231,6 +241,7 @@ export default function Companies({
   // Open Wizard for Creation
   const handleOpenCreateWizard = () => {
     setEditingCompany(null);
+    setLicenseType('commercial');
     setWizardStep(1);
     setName('');
     setTradeName('');
@@ -261,12 +272,19 @@ export default function Companies({
     setAdminName('Administrador');
     setAdminEmail('');
     setAdminPhone('');
+    setIsSearchingUser(false);
+    setAdminLookupStatus('idle');
+    setAdminLookupError(null);
+    setFoundUser(null);
+    setBoundAdminInfo(null);
+    setAlreadyBoundWarning(null);
     setIsWizardOpen(true);
   };
 
   // Open Wizard/Edit for Updating Existing Tenant
-  const handleOpenEditWizard = (comp: Company) => {
+  const handleOpenEditWizard = async (comp: Company) => {
     setEditingCompany(comp);
+    setLicenseType(comp.licenseType || (comp.isPartner ? 'partner' : 'commercial'));
     setWizardStep(1);
     setName(comp.name || '');
     setTradeName(comp.tradeName || comp.name || '');
@@ -297,11 +315,213 @@ export default function Companies({
     setAdminName(comp.adminUser?.name || 'Administrador');
     setAdminEmail(comp.adminUser?.email || comp.email || '');
     setAdminPhone(comp.adminUser?.phone || comp.phone || '');
+
+    setIsSearchingUser(false);
+    setAdminLookupStatus('idle');
+    setAdminLookupError(null);
+    setFoundUser(null);
+    setAlreadyBoundWarning(null);
+
+    const currentAdminUid = comp.adminId || comp.adminUid;
+    if (currentAdminUid) {
+      try {
+        const memberRef = doc(db, 'companies', comp.id, 'users', currentAdminUid);
+        const snap = await getDoc(memberRef);
+        if (snap.exists()) {
+          const mData = snap.data();
+          setBoundAdminInfo({
+            uid: currentAdminUid,
+            name: mData.name || comp.adminUser?.name || 'Administrador',
+            email: mData.email || comp.adminUser?.email || '',
+            status: mData.status || 'active'
+          });
+        } else {
+          const uSnap = await getDoc(doc(db, 'users', currentAdminUid));
+          if (uSnap.exists()) {
+            const uData = uSnap.data();
+            setBoundAdminInfo({
+              uid: currentAdminUid,
+              name: uData.name || comp.adminUser?.name || 'Administrador',
+              email: uData.email || comp.adminUser?.email || '',
+              status: 'active'
+            });
+          } else {
+            setBoundAdminInfo({
+              uid: currentAdminUid,
+              name: comp.adminUser?.name || 'Administrador',
+              email: comp.adminUser?.email || '',
+              status: 'active'
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Erro ao carregar membership do administrador:', err);
+        setBoundAdminInfo({
+          uid: currentAdminUid,
+          name: comp.adminUser?.name || 'Administrador',
+          email: comp.adminUser?.email || '',
+          status: 'active'
+        });
+      }
+    } else {
+      setBoundAdminInfo(null);
+    }
+
     setIsWizardOpen(true);
   };
 
+  // Search existing user in Firestore 'users' collection by email
+  const handleSearchExistingUser = async () => {
+    const cleanEmail = adminEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setAdminLookupStatus('error');
+      setAdminLookupError('Informe o e-mail do administrador para pesquisar.');
+      return;
+    }
+
+    setIsSearchingUser(true);
+    setAdminLookupStatus('idle');
+    setAdminLookupError(null);
+    setFoundUser(null);
+    setAlreadyBoundWarning(null);
+
+    try {
+      const q = query(collection(db, 'users'), where('email', '==', cleanEmail));
+      const snap = await getDocs(q);
+
+      if (snap.empty) {
+        setAdminLookupStatus('not_found');
+        setAdminLookupError(
+          'Este usuário ainda não possui uma conta de acesso. Crie ou convide o usuário antes de vinculá-lo como administrador.'
+        );
+        setFoundUser(null);
+      } else {
+        const userDoc = snap.docs[0];
+        const userData = userDoc.data();
+        const found = {
+          uid: userDoc.id,
+          name: userData.name || userData.displayName || adminName || 'Administrador',
+          email: userData.email || cleanEmail,
+          role: userData.role || 'user'
+        };
+        setFoundUser(found);
+        setAdminLookupStatus('found');
+        if (found.name && found.name !== 'Administrador') {
+          setAdminName(found.name);
+        }
+
+        const currentAdminUid = editingCompany?.adminId || editingCompany?.adminUid;
+        if (currentAdminUid && currentAdminUid !== found.uid) {
+          setAlreadyBoundWarning(
+            `Aviso: Este tenant já possui um administrador vinculado (UID: ${currentAdminUid}).`
+          );
+        }
+      }
+    } catch (err: any) {
+      console.error('Erro ao pesquisar usuário no Firestore:', err);
+      setAdminLookupStatus('error');
+      setAdminLookupError('Erro ao consultar a coleção de usuários no Firestore.');
+    } finally {
+      setIsSearchingUser(false);
+    }
+  };
+
+  // Atomic Write & Readback Confirmation for Admin Binding
+  const executeAdminBindingAndSave = async (
+    tenantData: any,
+    targetTenantId: string,
+    targetUid: string,
+    userEmail: string,
+    userName: string,
+    userPhone: string
+  ): Promise<boolean> => {
+    setIsBindingAdmin(true);
+    try {
+      const batch = writeBatch(db);
+      const nowISO = new Date().toISOString();
+
+      const companyRef = doc(db, 'companies', targetTenantId);
+      const updatedCompanyData = {
+        ...tenantData,
+        id: targetTenantId,
+        adminId: targetUid,
+        adminUid: targetUid,
+        adminUser: {
+          name: userName,
+          email: userEmail,
+          phone: userPhone,
+          role: 'admin'
+        },
+        updatedAt: nowISO
+      };
+      batch.set(companyRef, updatedCompanyData, { merge: true });
+
+      const userRef = doc(db, 'users', targetUid);
+      batch.set(
+        userRef,
+        {
+          role: 'admin',
+          accessRole: 'admin',
+          companyId: targetTenantId,
+          tenantId: targetTenantId,
+          updatedAt: nowISO
+        },
+        { merge: true }
+      );
+
+      const memberRef = doc(db, 'companies', targetTenantId, 'users', targetUid);
+      batch.set(
+        memberRef,
+        {
+          uid: targetUid,
+          email: userEmail,
+          name: userName,
+          role: 'admin',
+          accessRole: 'admin',
+          companyId: targetTenantId,
+          tenantId: targetTenantId,
+          employeeId: null,
+          status: 'active',
+          updatedAt: nowISO
+        },
+        { merge: true }
+      );
+
+      await batch.commit();
+
+      // Readback verification
+      const [compSnap, userSnap, memberSnap] = await Promise.all([
+        getDoc(companyRef),
+        getDoc(userRef),
+        getDoc(memberRef)
+      ]);
+
+      const compData = compSnap.data();
+      const memberData = memberSnap.data();
+
+      const isCompOk = compSnap.exists() && (compData?.adminId === targetUid || compData?.adminUid === targetUid);
+      const isUserOk = userSnap.exists();
+      const isMemberOk =
+        memberSnap.exists() && memberData?.role === 'admin' && memberData?.tenantId === targetTenantId;
+
+      if (isCompOk && isUserOk && isMemberOk) {
+        onShowNotification('Administrador vinculado com sucesso.', 'success');
+        return true;
+      } else {
+        onShowNotification('Falha ao confirmar vinculação no Firestore (Readback falhou).', 'error');
+        return false;
+      }
+    } catch (err: any) {
+      console.error('Erro na vinculação do administrador no Firestore:', err);
+      onShowNotification(`Erro ao vincular administrador: ${err?.message || 'Falha de gravação'}`, 'error');
+      return false;
+    } finally {
+      setIsBindingAdmin(false);
+    }
+  };
+
   // Submit Form (Create or Edit Tenant)
-  const handleSubmitTenant = (e: React.FormEvent) => {
+  const handleSubmitTenant = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !document || !phone || !email) {
       onShowNotification('Preencha os campos obrigatórios (Razão Social, CNPJ, Telefone e E-mail).', 'error');
@@ -309,6 +529,7 @@ export default function Companies({
     }
 
     const fullAddress = [address, number, neighborhood, city, state].filter(Boolean).join(', ') || address;
+    const cleanAdminEmail = adminEmail.trim().toLowerCase();
 
     const payload = {
       name,
@@ -339,13 +560,76 @@ export default function Companies({
       copyPhones,
       status: editingCompany?.status || 'active',
       plan: editingCompany?.plan || 'pro',
+      licenseType,
+      isPartner: licenseType === 'partner',
+      isInternalCompany: licenseType === 'internal',
+      isChargesWaived: licenseType === 'partner' || licenseType === 'internal',
       adminUser: {
         name: adminName || 'Administrador',
-        email: adminEmail || email,
+        email: cleanAdminEmail || email,
         phone: adminPhone || phone,
         role: 'admin' as const
       }
     };
+
+    const targetTenantId = editingCompany ? editingCompany.id : ('comp-' + Date.now());
+
+    if (cleanAdminEmail) {
+      let targetUid = foundUser?.email.toLowerCase() === cleanAdminEmail ? foundUser.uid : null;
+
+      if (!targetUid) {
+        try {
+          const q = query(collection(db, 'users'), where('email', '==', cleanAdminEmail));
+          const snap = await getDocs(q);
+
+          if (snap.empty) {
+            onShowNotification(
+              'Este usuário ainda não possui uma conta de acesso. Crie ou convide o usuário antes de vinculá-lo como administrador.',
+              'error'
+            );
+            return;
+          }
+          targetUid = snap.docs[0].id;
+          const uData = snap.docs[0].data();
+          setFoundUser({
+            uid: targetUid,
+            name: uData.name || adminName || 'Administrador',
+            email: cleanAdminEmail
+          });
+        } catch (err) {
+          onShowNotification('Erro ao verificar e-mail do administrador no Firestore.', 'error');
+          return;
+        }
+      }
+
+      const currentAdminUid = editingCompany?.adminId || editingCompany?.adminUid;
+      if (currentAdminUid && currentAdminUid !== targetUid) {
+        onShowNotification('Este tenant já possui administrador vinculado.', 'error');
+        return;
+      }
+
+      const success = await executeAdminBindingAndSave(
+        payload,
+        targetTenantId,
+        targetUid,
+        cleanAdminEmail,
+        adminName || 'Administrador',
+        adminPhone || phone
+      );
+
+      if (!success) {
+        return;
+      }
+
+      if (editingCompany) {
+        onUpdateCompany({ ...editingCompany, ...payload, adminId: targetUid, adminUid: targetUid });
+      } else {
+        onAddCompany({ ...payload, adminId: targetUid, adminUid: targetUid });
+      }
+
+      setIsWizardOpen(false);
+      return;
+    }
 
     if (editingCompany) {
       onUpdateCompany({
@@ -652,16 +936,21 @@ export default function Companies({
                   </div>
 
                   <div className="space-y-1 min-w-0 pr-16">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-extrabold text-white text-sm truncate">{comp.name}</h4>
                       {status === 'active' && (
-                        <span className="w-2 h-2 rounded-full bg-emerald-400" title="Empresa Ativa" />
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Empresa Ativa" />
                       )}
                       {status === 'inactive' && (
-                        <span className="w-2 h-2 rounded-full bg-amber-400" title="Empresa Inativa" />
+                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" title="Empresa Inativa" />
                       )}
                       {status === 'archived' && (
-                        <span className="w-2 h-2 rounded-full bg-slate-500" title="Empresa Arquivada" />
+                        <span className="w-2 h-2 rounded-full bg-slate-500 shrink-0" title="Empresa Arquivada" />
+                      )}
+                      {(comp.isPartner || comp.licenseType === 'partner') && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-500/20 text-purple-300 border border-purple-500/40 flex items-center gap-1 shrink-0">
+                          <ShieldCheck className="w-3 h-3 text-purple-400" /> Parceiro
+                        </span>
                       )}
                     </div>
 
@@ -816,6 +1105,27 @@ export default function Companies({
               {/* STEP 1: IDENTIFICAÇÃO */}
               {wizardStep === 1 && (
                 <div className="space-y-3">
+                  <div className="sm:col-span-2 bg-purple-950/30 border border-purple-800/40 rounded-xl p-3 space-y-1.5">
+                    <label className="block text-[10px] font-bold text-purple-300 uppercase tracking-wider flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-purple-400" /> Categoria de Licença / Empresa Parceira
+                    </label>
+                    <select
+                      value={licenseType}
+                      onChange={(e) => setLicenseType(e.target.value as LicenseType)}
+                      className="w-full bg-slate-950 border border-purple-700/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-400"
+                    >
+                      <option value="commercial">Empresa Comercial Standard (Cobrança Ativa)</option>
+                      <option value="partner">Empresa Parceira Credenciada (Isenção Total & Desbloqueio Permanente)</option>
+                      <option value="internal">Empresa Interna / Matriz NexusTech (Isenção Total)</option>
+                      <option value="trial">Empresa em Degustação / Trial</option>
+                    </select>
+                    {licenseType === 'partner' && (
+                      <p className="text-[11px] text-purple-300 font-medium">
+                        ✨ <strong>Empresa Parceira:</strong> Possui isenção permanente de cobrança, acesso a todas as ferramentas do NexusTechOS e imunidade contra travamento por expiração.
+                      </p>
+                    )}
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="sm:col-span-2">
                       <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
@@ -1046,14 +1356,94 @@ export default function Companies({
 
               {/* STEP 4: ADMINISTRADOR */}
               {wizardStep === 4 && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="bg-sky-500/10 border border-sky-500/20 rounded-2xl p-3 text-xs text-sky-300">
-                    Este usuário será o Administrador Principal do Tenant com permissões de gestão.
+                    Vincule uma conta de acesso já existente ao tenant como Administrador Principal.
                   </div>
+
+                  {/* Bound Admin Status Card */}
+                  {boundAdminInfo && (
+                    <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-3 text-xs space-y-1">
+                      <div className="font-bold text-emerald-400 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        Administrador Vinculado ao Tenant
+                      </div>
+                      <div className="text-slate-300">
+                        <span className="font-semibold text-white">{boundAdminInfo.name}</span> ({boundAdminInfo.email})
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono">
+                        UID: {boundAdminInfo.uid} | Status: {boundAdminInfo.status}
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                      Nome do Administrador
+                      E-mail do Administrador (Usuário Existente)
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        value={adminEmail}
+                        onChange={(e) => {
+                          setAdminEmail(e.target.value);
+                          setAdminLookupStatus('idle');
+                          setAdminLookupError(null);
+                          setFoundUser(null);
+                          setAlreadyBoundWarning(null);
+                        }}
+                        placeholder="admin@empresa.com"
+                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSearchExistingUser}
+                        disabled={isSearchingUser || !adminEmail.trim()}
+                        className="px-3 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 disabled:opacity-50 transition-colors"
+                      >
+                        {isSearchingUser ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Search className="w-3.5 h-3.5" />
+                        )}
+                        Verificar Usuário
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Search Result Feedback */}
+                  {adminLookupStatus === 'not_found' && adminLookupError && (
+                    <div className="bg-rose-500/10 border border-rose-500/30 rounded-2xl p-3 text-xs text-rose-300 flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                      <div>{adminLookupError}</div>
+                    </div>
+                  )}
+
+                  {adminLookupStatus === 'found' && foundUser && (
+                    <div className="bg-sky-500/10 border border-sky-500/30 rounded-2xl p-3 text-xs text-sky-200 space-y-1">
+                      <div className="font-bold text-sky-400 flex items-center gap-1.5">
+                        <Check className="w-4 h-4 text-sky-400" />
+                        Conta Encontrada no Sistema
+                      </div>
+                      <div className="text-white font-semibold">
+                        {foundUser.name} <span className="text-slate-400 font-normal">({foundUser.email})</span>
+                      </div>
+                      <div className="text-[10px] text-slate-400 font-mono">
+                        UID: {foundUser.uid}
+                      </div>
+                    </div>
+                  )}
+
+                  {alreadyBoundWarning && (
+                    <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-xs text-amber-300 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div>{alreadyBoundWarning}</div>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                      Nome de Exibição do Administrador
                     </label>
                     <input
                       type="text"
@@ -1066,13 +1456,13 @@ export default function Companies({
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                      E-mail do Administrador
+                      Telefone de Contato
                     </label>
                     <input
-                      type="email"
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="admin@empresa.com"
+                      type="text"
+                      value={adminPhone}
+                      onChange={(e) => setAdminPhone(formatBRPhone(e.target.value))}
+                      placeholder="(11) 99999-9999"
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-500"
                     />
                   </div>

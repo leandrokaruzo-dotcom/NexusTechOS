@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Client, Receipt } from '../types';
 import { getStoredClients, saveClients, saveReceipts } from '../utils';
 import { ClientService } from '../services/ClientService';

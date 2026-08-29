@@ -252,7 +252,7 @@ export default function PWAInstallModal({
                     </span>
                     <h5 className="font-extrabold text-xs text-slate-900 dark:text-white">Instalar Aplicativo</h5>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed mt-0.5">
-                      Selecione <strong className="text-slate-800 dark:text-zinc-200">"Instalar aplicativo"</strong> ou <strong className="text-slate-800 dark:text-zinc-200">"Adicionar à tela inicial"</strong>. O ícone oficial de EletroRefrigeração será instalado diretamente no menu do seu celular!
+                      Selecione <strong className="text-slate-800 dark:text-zinc-200">"Instalar aplicativo"</strong> ou <strong className="text-slate-800 dark:text-zinc-200">"Adicionar à tela inicial"</strong>. O ícone oficial do aplicativo será instalado diretamente no menu do seu celular!
                     </p>
                   </div>
                 </div>
@@ -345,7 +345,7 @@ export default function PWAInstallModal({
                     </span>
                     <h5 className="font-extrabold text-xs text-slate-900 dark:text-white">Confirmar Instalação</h5>
                     <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed mt-0.5 flex items-center gap-1">
-                      Clique nesse ícone ou acesse o menu de três pontinhos (⋮) no navegador e selecione <strong className="text-slate-800 dark:text-zinc-200">"Instalar EletroRefrigeração"</strong>.
+                      Clique nesse ícone ou acesse o menu de três pontinhos (⋮) no navegador e selecione <strong className="text-slate-800 dark:text-zinc-200">"Instalar NexusTech OS"</strong>.
                     </p>
                   </div>
                 </div>

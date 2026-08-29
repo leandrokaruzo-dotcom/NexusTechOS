@@ -1,11 +1,11 @@
-const CACHE_NAME = 'mm-er-v5';
+const CACHE_NAME = 'nexustech-v2026.08.27-r9';
 const MANIFEST_KEY = 'custom-manifest-data';
 
+// Assets estáticos de inicialização mínima
 const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
-  '/logo.jpg',
-  '/manifest.json'
+  '/manifest.json',
+  '/favicon.ico',
+  '/branding/nexustech-logo.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -23,7 +23,9 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames.map((cacheName) => {
-          if (cacheName !== CACHE_NAME) {
+          // Remove estritamente caches de assets de versões antigas do app
+          if (cacheName !== CACHE_NAME && (cacheName.startsWith('nexustech-') || cacheName.startsWith('mm-er-'))) {
+            console.log('[SW] Removendo cache obsoleto de versão anterior:', cacheName);
             return caches.delete(cacheName);
           }
         })
@@ -32,10 +34,17 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Suporte para mensagem explícita de SKIP_WAITING enviada pelo cliente
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   
-  // Skip cross-origin or non-GET requests (except Firestore/Auth, which we bypass below anyway)
+  // Skip cross-origin or non-GET requests
   if (event.request.method !== 'GET') {
     return;
   }
@@ -55,7 +64,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Bypass Firestore, Auth, and external Google APIs from service worker caching
+  // Bypass API, Firestore, Auth, e serviços em nuvem (NUNCA cachear /api/*)
   if (
     url.hostname.includes('firestore.googleapis.com') ||
     url.hostname.includes('identitytoolkit.googleapis.com') ||
@@ -64,24 +73,96 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for local assets to ensure native-like startup speed and installability
+  // Interceptações de mesma origem
   if (url.origin === self.location.origin) {
+    const isHtmlNavigation = event.request.mode === 'navigate' ||
+      url.pathname === '/' ||
+      url.pathname === '/index.html';
+
+    const isVersionedAsset = url.pathname.startsWith('/assets/') &&
+      /\-[A-Za-z0-9_-]{8,}\.(js|css|png|jpg|mjs)$/i.test(url.pathname);
+
+    const isImageReq = event.request.destination === 'image' || 
+      /\.(jpg|jpeg|png|gif|svg|webp|ico)(\?.*)?$/i.test(url.pathname);
+
+    // 1. ESTRATÉGIA NETWORK-FIRST PARA HTML/NAVEGAÇÃO:
+    // Garante que o index.html NUNCA fique preso indefinidamente no cache do dispositivo móvel.
+    if (isHtmlNavigation) {
+      event.respondWith(
+        fetch(event.request, { cache: 'no-cache' }).then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, copy);
+            });
+          }
+          return networkResponse;
+        }).catch(() => {
+          // Fallback offline para a cópia salva
+          return caches.match(event.request).then((cached) => {
+            return cached || caches.match('/index.html') || caches.match('/');
+          });
+        })
+      );
+      return;
+    }
+
+    // 2. ESTRATÉGIA CACHE-FIRST COM NETWORK FALLBACK PARA ASSETS VERSIONADOS COM HASH
+    if (isVersionedAsset) {
+      event.respondWith(
+        caches.match(event.request).then((cachedResponse) => {
+          if (cachedResponse) {
+            return cachedResponse;
+          }
+          return fetch(event.request).then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              const copy = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(event.request, copy);
+              });
+            }
+            return networkResponse;
+          });
+        })
+      );
+      return;
+    }
+
+    // 3. ESTRATÉGIA STALE-WHILE-REVALIDATE PARA DEMAIS RECURSOS LOCAIS
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) => {
         return cache.match(event.request).then((cachedResponse) => {
+          let validCachedResponse = cachedResponse;
+
+          if (validCachedResponse && isImageReq) {
+            const cachedType = validCachedResponse.headers.get('content-type') || '';
+            if (!cachedType.startsWith('image/')) {
+              cache.delete(event.request);
+              validCachedResponse = null;
+            }
+          }
+
           const fetchPromise = fetch(event.request).then((networkResponse) => {
             if (networkResponse && networkResponse.status === 200) {
-              cache.put(event.request, networkResponse.clone());
+              const contentType = networkResponse.headers.get('content-type') || '';
+              if (isImageReq) {
+                if (contentType.startsWith('image/')) {
+                  cache.put(event.request, networkResponse.clone());
+                }
+              } else {
+                cache.put(event.request, networkResponse.clone());
+              }
             }
             return networkResponse;
           }).catch(() => {
             // Offline fallback
           });
           
-          return cachedResponse || fetchPromise;
+          return validCachedResponse || fetchPromise;
         });
       })
     );
+    return;
   }
 });
 
@@ -99,8 +180,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body,
-    icon: '/logo.jpg',
-    badge: '/logo.jpg',
+    icon: '/branding/icons/icon-192x192.png',
+    badge: '/branding/icons/icon-96x96.png',
     vibrate: [200, 100, 200, 100, 400], // Vibração forte para chamar atenção
     requireInteraction: true, // Mantém a notificação flutuando até que seja clicada ou limpa
     data: data.data || {},

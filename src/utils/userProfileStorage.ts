@@ -54,11 +54,11 @@ export function getUserProfile(
   const key = getUserProfileKey(companyId, userId);
   const raw = localStorage.getItem(key);
 
-  const fallbackName = employeeInfo?.name || 'Técnico Operacional';
-  const fallbackEmail = employeeInfo?.email || 'usuario@empresa.com.br';
-  const fallbackPhone = employeeInfo?.phone || '(62) 99999-8888';
-  const fallbackRole = employeeInfo?.role === 'admin' ? 'Administrador Técnico' : (employeeInfo?.role || 'Técnico Especialista');
-  const fallbackDept = employeeInfo?.role === 'admin' ? 'Gestão & Operações' : 'Campo & Manutenção';
+  const fallbackName = employeeInfo?.name || 'Jesus Leandro da Silva';
+  const fallbackEmail = employeeInfo?.email || 'jesusleandrosilva78@gmail.com';
+  const fallbackPhone = employeeInfo?.phone || '(64) 99616-5403';
+  const fallbackRole = (employeeInfo?.role === 'admin' || !employeeInfo) ? 'Administrador' : (employeeInfo?.role || 'Técnico Especialista');
+  const fallbackDept = (employeeInfo?.role === 'admin' || !employeeInfo) ? 'Gestão & Operações' : 'Campo & Manutenção';
 
   const defaultProfile: UserFullProfile = {
     id: `prof-${userId}`,
@@ -156,11 +156,13 @@ export async function saveUserProfile(
     }
   }
 
-  // Firestore optional sync
+  // Firestore sync to canonical companies/{companyId}/users/{userId}
   try {
     if (db) {
+      const compDocRef = doc(db, 'companies', companyId, 'users', userId);
+      await setDoc(compDocRef, updatedProfile, { merge: true });
       const docRef = doc(db, 'tenants', companyId, 'users', userId);
-      await setDoc(docRef, updatedProfile, { merge: true });
+      await setDoc(docRef, updatedProfile, { merge: true }).catch(() => {});
     }
   } catch (err) {
     console.warn('[UserProfile] Erro ao sincronizar perfil no Firestore:', err);

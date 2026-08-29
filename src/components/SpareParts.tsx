@@ -1075,73 +1075,80 @@ export default function SpareParts({
               </div>
 
               {/* Category Quick Filter Selectors */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar scrollbar-none py-1 px-0.5 sm:px-0 sm:py-0 sm:flex-wrap w-full lg:w-auto max-w-full touch-pan-x overscroll-contain">
                 <button
+                  type="button"
                   onClick={() => setSelectedCategory('all')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 min-h-[34px] flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                     selectedCategory === 'all'
-                      ? 'bg-slate-900 border-slate-900 text-white'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                      ? 'bg-slate-900 border-slate-900 text-white shadow-xs'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                   }`}
                 >
                   Todos
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedCategory('washer')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 min-h-[34px] flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                     selectedCategory === 'washer'
-                      ? 'bg-blue-600 border-blue-600 text-white'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                      ? 'bg-blue-600 border-blue-600 text-white shadow-xs'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                   }`}
                 >
                   Lavadoras
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedCategory('refrigerator')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 min-h-[34px] flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                     selectedCategory === 'refrigerator'
-                      ? 'bg-emerald-600 border-emerald-600 text-white'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                      ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                   }`}
                 >
                   Geladeiras
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedCategory('air_conditioning')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 min-h-[34px] flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                     selectedCategory === 'air_conditioning'
-                      ? 'bg-sky-600 border-sky-600 text-white'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                      ? 'bg-sky-600 border-sky-600 text-white shadow-xs'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                   }`}
                 >
                   Ar Condicionado
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedCategory('freezer')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 min-h-[34px] flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                     selectedCategory === 'freezer'
-                      ? 'bg-indigo-600 border-indigo-600 text-white'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                      ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                   }`}
                 >
                   Freezeres
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedCategory('component')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 min-h-[34px] flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                     selectedCategory === 'component'
-                      ? 'bg-purple-600 border-purple-600 text-white'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                      ? 'bg-purple-600 border-purple-600 text-white shadow-xs'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                   }`}
                 >
                   Componentes
                 </button>
                 <button
+                  type="button"
                   onClick={() => setSelectedCategory('labor')}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  className={`shrink-0 min-h-[34px] flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
                     selectedCategory === 'labor'
-                      ? 'bg-amber-600 border-amber-600 text-white'
-                      : 'bg-white border-gray-200 text-gray-500 hover:border-gray-300'
+                      ? 'bg-amber-600 border-amber-600 text-white shadow-xs'
+                      : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'
                   }`}
                 >
                   Mão de Obra / Serviços

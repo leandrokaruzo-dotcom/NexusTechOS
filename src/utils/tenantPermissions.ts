@@ -161,19 +161,20 @@ export function getDefaultTenantRoles(tenantId: string): TenantRole[] {
       id: `role-${tenantId}-tecnico`,
       tenantId,
       name: 'Técnico',
-      description: 'Focado no atendimento de campo, ordens de serviço, aparelhos e biblioteca técnica.',
+      description: 'Focado no atendimento de campo, ordens de serviço, clientes, aparelhos e biblioteca técnica.',
       status: 'Ativo',
       permissions: [
         'dashboard.view',
+        'clients.view', 'clients.create',
         'os.view', 'os.create', 'os.edit', 'os.finish',
         'equipment.view', 'equipment.create', 'equipment.edit',
         'stock.view', 'stock.out',
-        'schedule.view', 'schedule.edit',
+        'schedule.view', 'schedule.create', 'schedule.edit',
         'library.consult', 'library.upload',
         'ai.consult'
       ],
       isSystemRole: true,
-      observations: 'Acesso às rotinas de manutenção e campo.',
+      observations: 'Acesso às rotinas de manutenção, clientes e atendimento de campo.',
       createdAt: now
     },
     {
@@ -186,7 +187,7 @@ export function getDefaultTenantRoles(tenantId: string): TenantRole[] {
         'dashboard.view', 'dashboard.indicators', 'dashboard.reports',
         'os.view', 'os.finish',
         'financial.view', 'financial.income', 'financial.expense', 'financial.cashflow', 'financial.reports',
-        'clients.view',
+        'clients.view', 'clients.create', 'clients.edit',
         'settings.view'
       ],
       isSystemRole: true,
@@ -201,11 +202,12 @@ export function getDefaultTenantRoles(tenantId: string): TenantRole[] {
       status: 'Ativo',
       permissions: [
         'dashboard.view',
-        'os.view', 'os.create', 'os.edit',
+        'os.view', 'os.create', 'os.edit', 'os.finish',
         'clients.view', 'clients.create', 'clients.edit',
-        'equipment.view', 'equipment.create',
+        'equipment.view', 'equipment.create', 'equipment.edit',
+        'stock.view',
         'schedule.view', 'schedule.create', 'schedule.edit',
-        'library.consult'
+        'library.consult', 'ai.consult'
       ],
       isSystemRole: true,
       observations: 'Atendimento inicial, cadastro e recepção.',
@@ -246,8 +248,13 @@ export function hasTenantPermission(
 ): boolean {
   if (!user) return false;
 
+  const perfilStr = (user.perfil || '').toLowerCase().trim();
+  const cargoStr = (user.cargo || '').toLowerCase().trim();
+
   // 1. Admin shortcut
-  if (user.perfil === 'Administrador') return true;
+  if (perfilStr.includes('admin') || cargoStr.includes('admin') || perfilStr.includes('gerente') || cargoStr.includes('gerente')) {
+    return true;
+  }
 
   // 2. Explicit removal (Exception override)
   if (user.removedPermissions?.includes(permissionKey)) {
@@ -264,22 +271,68 @@ export function hasTenantPermission(
   if (user.roleId) {
     userRole = roles.find(r => r.id === user.roleId);
   }
-  if (!userRole && user.perfil) {
-    userRole = roles.find(r => r.name.toLowerCase() === user.perfil.toLowerCase());
+
+  const searchTerms = [cargoStr, perfilStr].filter(Boolean);
+
+  if (!userRole && searchTerms.length > 0) {
+    userRole = roles.find(r => {
+      const rName = r.name.toLowerCase().trim();
+      return searchTerms.some(term =>
+        rName === term ||
+        term.includes(rName) ||
+        rName.includes(term) ||
+        (term.includes('auxiliar') && rName.includes('técnic')) ||
+        (term.includes('atend') && rName.includes('atend')) ||
+        (term.includes('técnic') && rName.includes('técnic'))
+      );
+    });
   }
 
-  if (userRole) {
-    if (userRole.permissions.includes(permissionKey)) {
-      return true;
-    }
-  } else {
-    // If no explicit role object found, check default permission mapping for system profile
-    const defaultRole = getDefaultTenantRoles(user.tenantId || '').find(
-      r => r.name.toLowerCase() === (user.perfil || '').toLowerCase()
+  if (userRole && userRole.permissions.includes(permissionKey)) {
+    return true;
+  }
+
+  // 5. Default roles check
+  const defaultRoles = getDefaultTenantRoles(user.tenantId || '');
+  const matchedDefaultRole = defaultRoles.find(r => {
+    const rName = r.name.toLowerCase().trim();
+    return searchTerms.some(term =>
+      rName === term ||
+      term.includes(rName) ||
+      rName.includes(term) ||
+      (term.includes('auxiliar') && rName.includes('técnic')) ||
+      (term.includes('atend') && rName.includes('atend')) ||
+      (term.includes('técnic') && rName.includes('técnic'))
     );
-    if (defaultRole?.permissions.includes(permissionKey)) {
-      return true;
-    }
+  });
+
+  if (matchedDefaultRole && matchedDefaultRole.permissions.includes(permissionKey)) {
+    return true;
+  }
+
+  // 6. Operational default access fallback for Technicians, Auxiliaries, and Attendants
+  const isFieldStaff = searchTerms.some(term => 
+    term.includes('técnic') || 
+    term.includes('auxiliar') || 
+    term.includes('atend') || 
+    term.includes('operador') || 
+    term.includes('mecanic') ||
+    term.includes('colaborador')
+  );
+
+  const operationalKeys = [
+    'dashboard.view',
+    'clients.view', 'clients.create',
+    'os.view', 'os.create', 'os.edit', 'os.finish',
+    'equipment.view', 'equipment.create', 'equipment.edit',
+    'stock.view', 'stock.out',
+    'schedule.view', 'schedule.create', 'schedule.edit',
+    'library.consult', 'library.upload',
+    'ai.consult'
+  ];
+
+  if (isFieldStaff && operationalKeys.includes(permissionKey)) {
+    return true;
   }
 
   return false;

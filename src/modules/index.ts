@@ -1,0 +1,11 @@
+export * as DashboardModule from './dashboard';
+export * as OrdersModule from './orders';
+export * as ClientsModule from './clients';
+export * as EquipmentModule from './equipment';
+export * as FinanceModule from './finance';
+export * as KnowledgeModule from './knowledge';
+export * as AIModule from './ai';
+export * as ScheduleModule from './schedule';
+export * as EmployeesModule from './employees';
+export * as CompanyModule from './company';
+export * as PlatformModule from './platform';

@@ -38,10 +38,11 @@ if (typeof window !== 'undefined') {
   };
 }
 
-// Em modo de desenvolvimento ou iframe, desregistra Service Workers antigos que possam interceptar o Vite dev server
+// Service Worker registration with automatic update checks on focus
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   const env = (import.meta as any).env;
-  const isDev = env?.DEV || window.location.hostname === 'localhost' || window.location.hostname.includes('run.app');
+  const isDev = env?.DEV || window.location.hostname === 'localhost' || (window.location.hostname.includes('run.app') && !window.location.hostname.includes('ais-pre'));
+  
   if (isDev) {
     navigator.serviceWorker.getRegistrations().then((registrations) => {
       for (const registration of registrations) {
@@ -50,7 +51,12 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
     }).catch(() => {});
   } else {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch((err) => console.warn('Erro SW:', err));
+      navigator.serviceWorker.register('/sw.js').then((registration) => {
+        // Checar atualizações sempre que a aba voltar ao foco
+        window.addEventListener('focus', () => {
+          registration.update().catch(() => {});
+        });
+      }).catch((err) => console.warn('Erro SW:', err));
     });
   }
 }

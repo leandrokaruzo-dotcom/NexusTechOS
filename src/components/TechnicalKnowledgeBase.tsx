@@ -396,14 +396,15 @@ export default function TechnicalKnowledgeBase({
   // Filtered lists
   const filteredKbEntries = useMemo(() => {
     return entries.filter(e => {
-      const matchesSearch = searchQuery === '' || 
-        e.manufacturer.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        e.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        e.model.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        e.component.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        e.symptom.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        e.confirmedDefect.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        e.solution.toLowerCase().includes(searchQuery.toLowerCase());
+      const query = (searchQuery || '').toLowerCase();
+      const matchesSearch = query === '' || 
+        (e.manufacturer || '').toLowerCase().includes(query) ||
+        (e.category || '').toLowerCase().includes(query) ||
+        (e.model || '').toLowerCase().includes(query) ||
+        (e.component || '').toLowerCase().includes(query) ||
+        (e.symptom || '').toLowerCase().includes(query) ||
+        (e.confirmedDefect || '').toLowerCase().includes(query) ||
+        (e.solution || '').toLowerCase().includes(query);
 
       const matchesManufacturer = selectedManufacturer === 'Todos' || e.manufacturer === selectedManufacturer;
       const matchesCategory = selectedCategory === 'Todos' || e.category === selectedCategory;
@@ -415,12 +416,13 @@ export default function TechnicalKnowledgeBase({
 
   const filteredDefects = useMemo(() => {
     return defects.filter(d => {
-      const matchesSearch = searchQuery === '' || 
-        d.modelCode.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        d.defectName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        d.rootCause.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        d.symptoms.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        d.recommendedSolution.toLowerCase().includes(searchQuery.toLowerCase());
+      const query = (searchQuery || '').toLowerCase();
+      const matchesSearch = query === '' || 
+        (d.modelCode || '').toLowerCase().includes(query) ||
+        (d.defectName || '').toLowerCase().includes(query) ||
+        (d.rootCause || '').toLowerCase().includes(query) ||
+        (d.symptoms || '').toLowerCase().includes(query) ||
+        (d.recommendedSolution || '').toLowerCase().includes(query);
 
       return matchesSearch;
     });
@@ -428,11 +430,12 @@ export default function TechnicalKnowledgeBase({
 
   const filteredErrorCodes = useMemo(() => {
     return errorCodes.filter(err => {
-      const matchesSearch = searchQuery === '' || 
-        err.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        err.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        err.probableCauses.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        err.relatedComponents.toLowerCase().includes(searchQuery.toLowerCase());
+      const query = (searchQuery || '').toLowerCase();
+      const matchesSearch = query === '' || 
+        (err.code || '').toLowerCase().includes(query) ||
+        (err.description || '').toLowerCase().includes(query) ||
+        (err.probableCauses || '').toLowerCase().includes(query) ||
+        (err.relatedComponents || '').toLowerCase().includes(query);
 
       return matchesSearch;
     });
@@ -440,10 +443,11 @@ export default function TechnicalKnowledgeBase({
 
   const filteredProcedures = useMemo(() => {
     return procedures.filter(p => {
-      const matchesSearch = searchQuery === '' || 
-        p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.steps.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.tools.toLowerCase().includes(searchQuery.toLowerCase());
+      const query = (searchQuery || '').toLowerCase();
+      const matchesSearch = query === '' || 
+        (p.title || '').toLowerCase().includes(query) ||
+        (p.steps || '').toLowerCase().includes(query) ||
+        (p.tools || '').toLowerCase().includes(query);
 
       return matchesSearch;
     });

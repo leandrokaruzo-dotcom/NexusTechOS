@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Receipt, SparePart, Transaction, RealCase } from '../types';
 import { getStoredReceipts, saveReceipts, saveSpareParts } from '../utils';
 import { ReceiptService } from '../services/ReceiptService';

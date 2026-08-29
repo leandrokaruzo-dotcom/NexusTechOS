@@ -1,6 +1,8 @@
 import { db, setDoc } from '../firebase';
 import { doc, collection, getDocs, getDoc } from 'firebase/firestore';
 import { Company, Client, Receipt, MessageAPIConfig, SendingLog, Employee, SparePart, Transaction, TechnicalVisit, RealCase } from '../types';
+import { getCompanyLogoUrl } from '../helpers/appHelpers';
+import { normalizeReceipts } from './serviceOrderNormalizer';
 import {
   COMPANIES_KEY,
   CLIENTS_KEY,
@@ -26,18 +28,35 @@ import {
 export function getStoredCompanies(): Company[] {
   const data = localStorage.getItem(COMPANIES_KEY);
   if (!data) {
-    localStorage.setItem(COMPANIES_KEY, JSON.stringify(INITIAL_COMPANIES));
-    return INITIAL_COMPANIES;
+    return [];
   }
   try {
     const parsed = JSON.parse(data) as Company[];
     if (!Array.isArray(parsed)) {
-      localStorage.setItem(COMPANIES_KEY, JSON.stringify(INITIAL_COMPANIES));
-      return INITIAL_COMPANIES;
+      return [];
     }
-    return parsed;
+
+    // Ensure non-M&M tenants do not inherit default M&M logo (/logo.jpg)
+    let needsSave = false;
+    const sanitized = parsed.map(comp => {
+      const isMM = comp.id === 'comp-1' || (comp.name && comp.name.toLowerCase().includes('m&m'));
+      if (!isMM && (!comp.logoUrl || comp.logoUrl === '/logo.jpg')) {
+        needsSave = true;
+        return {
+          ...comp,
+          logoUrl: getCompanyLogoUrl(comp)
+        };
+      }
+      return comp;
+    });
+
+    if (needsSave) {
+      localStorage.setItem(COMPANIES_KEY, JSON.stringify(sanitized));
+    }
+
+    return sanitized;
   } catch (err) {
-    return INITIAL_COMPANIES;
+    return [];
   }
 }
 
@@ -49,19 +68,13 @@ export function getActiveCompanyId(): string {
   const role = localStorage.getItem('multirecibo_user_role');
   const companies = getStoredCompanies();
 
-  if (role === 'super_admin' || !role) {
-    const autoEnter = getStoredSuperAdminAutoEnter();
-    const lastEnv = getStoredSuperAdminLastEnv();
-    if (autoEnter && lastEnv && lastEnv.viewMode === 'tenant' && lastEnv.tenantId) {
-      if (companies.some(c => c.id === lastEnv.tenantId)) {
-        localStorage.setItem(ACTIVE_COMPANY_KEY, lastEnv.tenantId);
-        return lastEnv.tenantId;
-      }
-    }
+  // REGRA 1 & 4: Super Admin MUST NOT automatically auto-enter tenant on boot/restore
+  if (role === 'super_admin') {
+    return 'platform_global';
   }
 
   const storedActive = localStorage.getItem(ACTIVE_COMPANY_KEY);
-  if (storedActive && companies.some(c => c.id === storedActive)) {
+  if (storedActive && storedActive !== 'platform_global' && companies.some(c => c.id === storedActive)) {
     return storedActive;
   }
 
@@ -83,6 +96,7 @@ export function getTenantKey(baseKey: string, tenantId?: string): string {
 
 // Migration routine from legacy global keys to tenant-scoped keys
 export function runTenantDataMigration() {
+  if (typeof localStorage === 'undefined') return;
   const collections = [
     { key: CLIENTS_KEY, field: 'companyId' },
     { key: EMPLOYEES_KEY, field: 'companyId' },
@@ -150,66 +164,40 @@ export function getStoredReceipts(tenantId?: string): Receipt[] {
   const currentTenant = tenantId || getActiveCompanyId();
   if (!data) {
     if (currentTenant === 'comp-1') {
-      localStorage.setItem(tenantKey, JSON.stringify(INITIAL_RECEIPTS));
-      return INITIAL_RECEIPTS;
+      const normalizedInitial = normalizeReceipts(INITIAL_RECEIPTS, currentTenant);
+      localStorage.setItem(tenantKey, JSON.stringify(normalizedInitial));
+      return normalizedInitial;
     }
     return [];
   }
-  return JSON.parse(data);
+  try {
+    const parsed = JSON.parse(data);
+    return normalizeReceipts(parsed, currentTenant);
+  } catch (e) {
+    console.error("Erro ao ler receipts do storage:", e);
+    return [];
+  }
 }
 
 export function saveReceipts(receipts: Receipt[], tenantId?: string) {
   const tenantKey = getTenantKey(RECEIPTS_KEY, tenantId);
-  localStorage.setItem(tenantKey, JSON.stringify(receipts));
+  const currentTenant = tenantId || getActiveCompanyId();
+  const normalized = normalizeReceipts(receipts, currentTenant);
+  localStorage.setItem(tenantKey, JSON.stringify(normalized));
 }
 
 export function getStoredEmployees(tenantId?: string): Employee[] {
   const tenantKey = getTenantKey(EMPLOYEES_KEY, tenantId);
   const data = localStorage.getItem(tenantKey);
-  const currentTenant = tenantId || getActiveCompanyId();
   if (!data) {
-    if (currentTenant === 'comp-1') {
-      const mockEmployees: Employee[] = [
-        {
-          id: 'emp-jesus-leandro',
-          name: 'Jesus Leandro',
-          document: '123.456.789-01',
-          phone: '+5562999991111',
-          email: 'jesus.leandro@mmeletro.com.br',
-          role: 'Administrador de Refrigeração',
-          companyId: 'comp-1',
-          accessRole: 'admin',
-          createdAt: new Date('2026-01-10T11:00:00.000Z').toISOString()
-        },
-        {
-          id: 'emp-max-aurelio',
-          name: 'Max Aurélio',
-          document: '234.567.890-12',
-          phone: '+5562999992222',
-          email: 'max.aurelio@mmeletro.com.br',
-          role: 'Administrador Técnico',
-          companyId: 'comp-1',
-          accessRole: 'admin',
-          createdAt: new Date('2026-01-11T11:00:00.000Z').toISOString()
-        },
-        {
-          id: 'emp-magno-junio',
-          name: 'Magno Junio',
-          document: '345.678.901-23',
-          phone: '+5562999993333',
-          email: 'magno.junio@mmeletro.com.br',
-          role: 'Gerente Administrativo',
-          companyId: 'comp-1',
-          accessRole: 'admin',
-          createdAt: new Date('2026-01-12T11:00:00.000Z').toISOString()
-        }
-      ];
-      localStorage.setItem(tenantKey, JSON.stringify(mockEmployees));
-      return mockEmployees;
-    }
     return [];
   }
-  return JSON.parse(data);
+  try {
+    return JSON.parse(data);
+  } catch (e) {
+    console.error("Erro ao ler funcionários do storage:", e);
+    return [];
+  }
 }
 
 export function saveEmployees(employees: Employee[], tenantId?: string) {
@@ -467,8 +455,8 @@ export function saveSuperAdminLastTenant(data: { viewMode: 'tenant'; tenantId: s
 }
 
 export function getStoredSuperAdminAutoEnter(): boolean {
-  const val = localStorage.getItem(SUPERADMIN_AUTO_ENTER_KEY);
-  return val !== 'false';
+  // REGRA 4: Auto-enter is disabled on boot for Super Admin to prevent automatic tenant jumps
+  return false;
 }
 
 export function saveSuperAdminAutoEnter(enabled: boolean) {
@@ -477,6 +465,9 @@ export function saveSuperAdminAutoEnter(enabled: boolean) {
 
 export async function runFirestoreGlobalToTenantMigration(dbInstance: any) {
   if (!dbInstance) return;
+  if (typeof localStorage !== 'undefined' && localStorage.getItem('firestore_global_migration_done') === 'true') {
+    return;
+  }
   const defaultTenantId = 'comp-1';
 
   const collectionsToMigrate = [
@@ -489,27 +480,36 @@ export async function runFirestoreGlobalToTenantMigration(dbInstance: any) {
     { rootName: 'real_cases', subName: 'real_cases' }
   ];
 
-  for (const { rootName, subName } of collectionsToMigrate) {
-    try {
-      const rootCol = collection(dbInstance, rootName);
-      const snap = await getDocs(rootCol);
-      if (!snap.empty) {
-        console.log(`[DataMigration] Migrando ${snap.size} registros de '${rootName}' para 'tenants/${defaultTenantId}/${subName}'...`);
-        for (const d of snap.docs) {
-          const itemData = d.data();
-          const targetTid = itemData.companyId || defaultTenantId;
-          const tenantDocRef = doc(dbInstance, 'tenants', targetTid, subName, d.id);
-          const tenantDocSnap = await getDoc(tenantDocRef);
-          if (!tenantDocSnap.exists()) {
-            await setDoc(tenantDocRef, {
-              ...itemData,
-              companyId: targetTid
-            });
+  try {
+    for (const { rootName, subName } of collectionsToMigrate) {
+      try {
+        const rootCol = collection(dbInstance, rootName);
+        const snap = await getDocs(rootCol);
+        if (!snap.empty) {
+          console.log(`[DataMigration] Migrando ${snap.size} registros de '${rootName}' para 'tenants/${defaultTenantId}/${subName}'...`);
+          for (const d of snap.docs) {
+            const itemData = d.data();
+            const targetTid = itemData.companyId || defaultTenantId;
+            const tenantDocRef = doc(dbInstance, 'tenants', targetTid, subName, d.id);
+            const tenantDocSnap = await getDoc(tenantDocRef);
+            if (!tenantDocSnap.exists()) {
+              await setDoc(tenantDocRef, {
+                ...itemData,
+                companyId: targetTid
+              });
+            }
           }
         }
+      } catch (err: any) {
+        console.warn(`[DataMigration] Aviso durante verificação/migração da coleção ${rootName}:`, err);
+        if (err?.message?.includes('Quota limit exceeded') || err?.message?.includes('Quota exceeded')) {
+          break;
+        }
       }
-    } catch (err) {
-      console.warn(`[DataMigration] Aviso durante verificação/migração da coleção ${rootName}:`, err);
+    }
+  } finally {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('firestore_global_migration_done', 'true');
     }
   }
 }

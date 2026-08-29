@@ -199,7 +199,7 @@ export default function TenantRolesManager({
         map[u.roleId] = (map[u.roleId] || 0) + 1;
       } else if (u.perfil) {
         // match by name if roleId isn't explicitly set
-        const matchedRole = roles.find(r => r.name.toLowerCase() === u.perfil.toLowerCase());
+        const matchedRole = roles.find(r => (r.name || '').toLowerCase() === (u.perfil || '').toLowerCase());
         if (matchedRole) {
           map[matchedRole.id] = (map[matchedRole.id] || 0) + 1;
         }
@@ -214,8 +214,8 @@ export default function TenantRolesManager({
     return roles.filter((r) => {
       const term = searchTerm.toLowerCase().trim();
       const matchesSearch = !term || (
-        r.name.toLowerCase().includes(term) ||
-        r.description.toLowerCase().includes(term)
+        (r.name || '').toLowerCase().includes(term) ||
+        (r.description || '').toLowerCase().includes(term)
       );
 
       const matchesStatus = statusFilter === 'todos' || r.status === statusFilter;
@@ -347,7 +347,7 @@ export default function TenantRolesManager({
 
     // Duplicate name check
     const duplicate = roles.find(
-      r => r.name.toLowerCase() === roleName.trim().toLowerCase() && r.id !== editingRole?.id
+      r => (r.name || '').toLowerCase() === roleName.trim().toLowerCase() && r.id !== editingRole?.id
     );
     if (duplicate) {
       errors.name = 'Já existe um cargo com este nome no tenant.';

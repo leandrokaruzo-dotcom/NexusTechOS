@@ -1,0 +1,278 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net - Default Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Security Helpers (Pure UID Indexes - No Email Hardcodes) ---
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function globalUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return signedIn() && (
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          globalUserData().role == 'super_admin' ||
+          globalUserData().accessRole == 'super_admin' ||
+          globalUserData().isSuperAdmin == true
+        )
+      );
+    }
+
+    function tenantUserData(tenantId) {
+      return get(/databases/$(database)/documents/companies/$(tenantId)/users/$(request.auth.uid)).data;
+    }
+
+    function belongsToTenant(tenantId) {
+      return signedIn() && (
+        isSuperAdmin() ||
+        exists(/databases/$(database)/documents/companies/$(tenantId)/users/$(request.auth.uid))
+      );
+    }
+
+    function isTenantAdmin(tenantId) {
+      return signedIn() && (
+        isSuperAdmin() ||
+        (
+          exists(/databases/$(database)/documents/companies/$(tenantId)/users/$(request.auth.uid)) &&
+          (tenantUserData(tenantId).accessRole == 'admin' || tenantUserData(tenantId).role == 'admin')
+        )
+      );
+    }
+
+    // --- Global Platform Users Collection ---
+
+    match /users/{userId} {
+      allow get: if signedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if signedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow update: if signedIn() && (
+        isSuperAdmin() ||
+        (request.auth.uid == userId && 
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'isSuperAdmin', 'accessRole']))
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    // --- Global Companies Directory & Subcollections ---
+
+    match /companies/{companyId} {
+      allow get: if signedIn() && (isSuperAdmin() || belongsToTenant(companyId));
+      allow list: if isSuperAdmin();
+      allow create, delete: if isSuperAdmin();
+      allow update: if signedIn() && (isSuperAdmin() || isTenantAdmin(companyId));
+
+      match /users/{userId} {
+        allow read: if signedIn() && (isSuperAdmin() || belongsToTenant(companyId));
+        allow write: if signedIn() && (isSuperAdmin() || isTenantAdmin(companyId) || request.auth.uid == userId);
+      }
+
+      match /employees/{employeeId} {
+        allow read: if signedIn() && (isSuperAdmin() || belongsToTenant(companyId));
+        allow write: if signedIn() && (isSuperAdmin() || isTenantAdmin(companyId));
+      }
+
+      match /roles/{roleId} {
+        allow read: if signedIn() && (isSuperAdmin() || belongsToTenant(companyId));
+        allow write: if signedIn() && (isSuperAdmin() || isTenantAdmin(companyId));
+      }
+    }
+
+    // --- Tenant Subcollections (`tenants/{tenantId}/...`) ---
+
+    match /tenants/{tenantId} {
+      allow read: if signedIn() && (isSuperAdmin() || belongsToTenant(tenantId));
+      allow write: if signedIn() && (isSuperAdmin() || isTenantAdmin(tenantId));
+
+      match /clients/{clientId} {
+        allow read, write: if signedIn() && belongsToTenant(tenantId);
+      }
+
+      match /receipts/{receiptId} {
+        allow read, write: if signedIn() && belongsToTenant(tenantId);
+      }
+
+      match /transactions/{transactionId} {
+        allow read, write: if signedIn() && belongsToTenant(tenantId);
+      }
+
+      match /technical_visits/{visitId} {
+        allow read, write: if signedIn() && belongsToTenant(tenantId);
+      }
+
+      match /spare_parts/{partId} {
+        allow read, write: if signedIn() && belongsToTenant(tenantId);
+      }
+
+      match /real_cases/{caseId} {
+        allow read, write: if signedIn() && belongsToTenant(tenantId);
+      }
+
+      match /auto_suggestions/{suggestionId} {
+        allow read, write: if signedIn() && belongsToTenant(tenantId);
+      }
+
+      match /employees/{employeeId} {
+        allow read: if signedIn() && belongsToTenant(tenantId);
+        allow write: if signedIn() && (isSuperAdmin() || isTenantAdmin(tenantId));
+      }
+
+      match /users/{userId} {
+        allow read: if signedIn() && belongsToTenant(tenantId);
+        allow write: if signedIn() && (isSuperAdmin() || isTenantAdmin(tenantId) || request.auth.uid == userId);
+      }
+
+      match /logs/{logId} {
+        allow read: if signedIn() && (isSuperAdmin() || isTenantAdmin(tenantId));
+        allow create: if signedIn() && belongsToTenant(tenantId);
+        allow update, delete: if isSuperAdmin();
+      }
+
+      match /knowledge_documents/{docId} {
+        allow read: if signedIn() && belongsToTenant(tenantId);
+        allow write: if signedIn() && (isSuperAdmin() || isTenantAdmin(tenantId));
+      }
+    }
+
+    // --- Standalone Root Collections (Tenant-Scoped Data) ---
+
+    match /clients/{clientId} {
+      allow read, write: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+    }
+
+    match /receipts/{receiptId} {
+      allow read, write: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+    }
+
+    match /employees/{employeeId} {
+      allow read: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId))
+      );
+      allow write: if signedIn() && (
+        isSuperAdmin() ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && isTenantAdmin(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && isTenantAdmin(request.resource.data.tenantId))
+      );
+    }
+
+    match /logs/{logId} {
+      allow read: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && isTenantAdmin(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && isTenantAdmin(resource.data.tenantId))
+      );
+      allow create: if signedIn() && (
+        isSuperAdmin() ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+      allow update, delete: if isSuperAdmin();
+    }
+
+    match /spare_parts/{partId} {
+      allow read, write: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+    }
+
+    match /transactions/{transactionId} {
+      allow read, write: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+    }
+
+    match /technical_visits/{visitId} {
+      allow read, write: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+    }
+
+    match /real_cases/{caseId} {
+      allow read, write: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+    }
+
+    match /auto_suggestions/{suggestionId} {
+      allow read, write: if signedIn() && (
+        isSuperAdmin() ||
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      );
+    }
+
+    // --- System API & Settings Collections ---
+
+    match /apiConfig/{configId} {
+      allow read, write: if isSuperAdmin() || (signedIn() && (
+        (resource != null && resource.data.keys().contains('companyId') && belongsToTenant(resource.data.companyId)) ||
+        (resource != null && resource.data.keys().contains('tenantId') && belongsToTenant(resource.data.tenantId)) ||
+        (request.resource != null && request.resource.data.keys().contains('companyId') && belongsToTenant(request.resource.data.companyId)) ||
+        (request.resource != null && request.resource.data.keys().contains('tenantId') && belongsToTenant(request.resource.data.tenantId))
+      ));
+    }
+
+    match /settings/{settingId} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin() || (signedIn() && settingId == 'write_test');
+    }
+
+    // --- Global Knowledge Library ---
+
+    match /global_knowledge_documents/{docId} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /global_knowledge_versions/{versionId} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /global_knowledge_audit/{auditId} {
+      allow read: if isSuperAdmin();
+      allow create: if signedIn();
+      allow update, delete: if isSuperAdmin();
+    }
+  }
+}

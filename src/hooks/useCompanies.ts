@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { Company } from '../types';
 import { getStoredCompanies, saveCompanies, getActiveCompanyId, setActiveCompanyId } from '../utils';
 import { CompanyService } from '../services/CompanyService';
 import { SettingsService } from '../services/SettingsService';
+import { SaasManagementService } from '../services/SaasManagementService';
 
 interface UseCompaniesProps {
   db: any;
@@ -52,6 +53,11 @@ export function useCompanies({ db, showNotification }: UseCompaniesProps) {
     setCompanies(list);
     saveCompanies(list);
 
+    if (fresh.licenseType || fresh.isPartner) {
+      const licType = fresh.licenseType || (fresh.isPartner ? 'partner' : 'commercial');
+      SaasManagementService.changeTenantLicense(fresh.id, licType);
+    }
+
     try {
       await CompanyService.add(db, fresh);
       showNotification(`Empresa ${fresh.name} cadastrada com sucesso!`, 'success');
@@ -86,6 +92,11 @@ export function useCompanies({ db, showNotification }: UseCompaniesProps) {
     const list = companies.map(c => c.id === updatedWithAudit.id ? updatedWithAudit : c);
     setCompanies(list);
     saveCompanies(list);
+
+    if (updatedWithAudit.licenseType || updatedWithAudit.isPartner !== undefined) {
+      const licType = updatedWithAudit.licenseType || (updatedWithAudit.isPartner ? 'partner' : 'commercial');
+      SaasManagementService.changeTenantLicense(updatedWithAudit.id, licType);
+    }
 
     try {
       await CompanyService.update(db, updatedWithAudit);

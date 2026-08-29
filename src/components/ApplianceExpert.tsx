@@ -4,7 +4,8 @@ import {
   Trash2, Plus, Download, Copy, Play, Square, RefreshCw, ChevronRight, Sparkles, 
   Layers, FileText, Video, BookOpen, Clock, Tag, Zap, ShieldAlert, Check, HelpCircle, 
   AlertTriangle, History, Info, Map, List, Database, ExternalLink, FlipHorizontal, Wind,
-  ArrowLeft, FilePlus2, Edit, Pencil, TrendingUp, LayoutDashboard, GitCompare, Network, Settings, Calendar, Paperclip, Lock, Unlock
+  ArrowLeft, FilePlus2, Edit, Pencil, TrendingUp, LayoutDashboard, GitCompare, Network, Settings, Calendar, Paperclip, Lock, Unlock,
+  Shield, Globe, ShieldCheck, MessageSquare, Eye, X, Stethoscope
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { formatCurrency } from '../utils';
@@ -16,6 +17,29 @@ import { getPrepopulatedTechnicalDatabase, mapModelToLegacyResult } from '../dat
 import RelationalDbDashboard from './RelationalDbDashboard';
 import TechnicalKnowledgeBase from './TechnicalKnowledgeBase';
 import CentralTecnicaView from './CentralTecnicaView';
+import { 
+  queryNexusAITechnicalSpecialist,
+  getSpecialistConversations,
+  createNewSpecialistConversation,
+  addMessageToConversation,
+  deleteSpecialistConversation
+} from '../services/NexusAITechnicalSpecialistService';
+import { TechnicalQualityIntelligenceService } from '../services/TechnicalQualityIntelligenceService';
+import { getGlobalDocuments } from '../services/GlobalKnowledgeService';
+import { GlobalUserRef } from '../types/globalKnowledge';
+import { 
+  SpecialistAiMessage, 
+  QueryUnderstandingData, 
+  EvidenceDecision, 
+  ExternalValidatedSource, 
+  TechnicalClaimEvidence,
+  DiagnosisResult,
+  TechnicalQualitySummary,
+  SpecialistChatConversation
+} from '../types/nexusAiSpecialist';
+import { buildApiUrl } from '../utils/apiConfig';
+import { VisualAnalysisCacheService } from '../services/VisualAnalysisCacheService';
+import VisualDiagnosisResult from './VisualDiagnosisResult';
 
 interface CommonFault {
   partName: string;
@@ -34,142 +58,6 @@ interface TechnicalHistoryLog {
   version: string;
 }
 
-interface DiagnosisResult {
-  brand: string;
-  model: string;
-  type: string;
-  description: string;
-  iaSummary?: string;
-  commercialName?: string;
-  manufacturerCode?: string;
-  capacity?: string;
-  generalInfo?: {
-    dimensions: string;
-    weight: string;
-    voltage: string;
-    consumption: string;
-    power: string;
-    internalComponents: string;
-    connectors: string;
-    versions: string;
-    compatibilities: string;
-    family?: string;
-    refrigerantGas?: string;
-    gasCharge?: string;
-    compressorType?: string;
-    motors?: string;
-    resistances?: string;
-    fuses?: string;
-    sensors?: string;
-    toolsNeeded?: string;
-    frequency?: string;
-    current?: string;
-    oilType?: string;
-    climaticClass?: string;
-    defrostType?: string;
-  };
-  boards?: {
-    code: string;
-    name: string;
-    description: string;
-    function: string;
-    compatibility: string;
-  }[];
-  schematics?: {
-    electrical: string;
-    boardview: string;
-    layout: string;
-    pinout: string;
-    diagrams: string;
-    disclaimer: string;
-  };
-  components?: {
-    name: string;
-    type: string;
-    description: string;
-    function: string;
-    datasheet?: string;
-    equivalents?: string;
-    substitutions?: string;
-  }[];
-  frequentFaults?: {
-    problem: string;
-    occurrences: string;
-    solution: string;
-    successRate: string;
-    observations: string;
-  }[];
-  videos?: {
-    title: string;
-    channel: string;
-    duration: string;
-    link: string;
-  }[];
-  manuals?: {
-    title: string;
-    type: string;
-    link: string;
-    description: string;
-  }[];
-  parts?: {
-    code: string;
-    description: string;
-    application: string;
-    compatibility: string;
-    substitutions: string;
-    estimatedPrice: string;
-  }[];
-  commonFaults: CommonFault[];
-  electricalSchematicDesc?: string;
-  possibleFaultsDesc?: string;
-  correctionProcedures?: string;
-  applianceImageUrl?: string;
-  boardImageUrl?: string;
-  errorCodes?: {
-    code: string;
-    name: string;
-    description: string;
-    probableCause: string;
-    relatedTrace: string;
-  }[];
-  sources?: {
-    title: string;
-    uri: string;
-  }[];
-  reverseEngineeringLabel?: {
-    fabricante: string;
-    cnpj_localizado: string;
-    marcas_associadas: string;
-    especificacoes_eletricas: string;
-    codigos_detectados: string;
-    provavel_categoria_produto: string;
-    explicacao_tecnica: string;
-  };
-  family?: string;
-  refrigerantGas?: string;
-  gasCharge?: string;
-  compressorType?: string;
-  motors?: string;
-  resistances?: string;
-  fuses?: string;
-  sensors?: string;
-  toolsNeeded?: string;
-  proceduresDisassembly?: string;
-  proceduresElectrical?: string;
-  proceduresMechanical?: string;
-  proceduresElectronic?: string;
-  proceduresDiagSequence?: string;
-  proceduresAdjustments?: string;
-  proceduresCalibration?: string;
-  proceduresPrecautions?: string;
-  manualTechnical?: string;
-  manualService?: string;
-  manualExplodedView?: string;
-  manualElectricalDiagram?: string;
-  technicalBulletins?: string;
-  manufacturerUpdates?: string;
-  historyLogs?: TechnicalHistoryLog[];
-}
 
 interface SymptomDiagnosisResult {
   symptom: string;
@@ -181,6 +69,50 @@ interface SymptomDiagnosisResult {
   }[];
   stepByStepAction: string;
   safetyWarning: string;
+}
+
+export interface CentroConhecimentoResult {
+  query: string;
+  resumoTecnico: string;
+  technicalAnswer?: string;
+  explanation?: string;
+  intent?: string;
+  queryUnderstanding?: QueryUnderstandingData;
+  evidenceDecision?: EvidenceDecision;
+  externalSourcesValidated?: ExternalValidatedSource[];
+  technicalClaims?: TechnicalClaimEvidence[];
+  externalSearchTriggered?: boolean;
+  externalSearchNotice?: string;
+  evidenceStatus?: 'CONFIRMED' | 'PARCIALMENTE CONFIRMADO' | 'NÃO CONFIRMADO';
+  insufficientData?: boolean;
+  hipoteses: Array<{
+    title: string;
+    description: string;
+    probability: 'Alta' | 'Média' | 'Baixa';
+  }>;
+  probabilidadesResumo?: string;
+  documentacaoOficial: Array<{
+    title: string;
+    type: string;
+    code?: string;
+    link?: string;
+  }>;
+  casosReais: Array<{
+    model: string;
+    defect: string;
+    solution: string;
+    rate: string;
+  }>;
+  testesRecomendados: Array<{
+    step: string;
+    tool: string;
+    action: string;
+    expectedValue: string;
+  }>;
+  proximaAcao?: string;
+  conclusao?: string;
+  grauDeConfianca: string;
+  sourcesSearched: string[];
 }
 
 const getApplianceDefaultImage = (type: string, modelCode?: string) => {
@@ -943,7 +875,38 @@ export default function ApplianceExpert({
     localStorage.setItem('technical_database_relational_f13', JSON.stringify(techDb));
   }, [techDb]);
 
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'universal' | 'text' | 'camera' | 'database' | 'symptom_diag' | 'library' | 'compare' | 'real_cases' | 'central_tecnica'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'universal' | 'text' | 'camera' | 'database' | 'symptom_diag' | 'library' | 'compare' | 'real_cases' | 'central_tecnica' | 'history' | 'quality'>('universal');
+  
+  // --- HISTÓRICO DE SESSÕES / CONVERSAS IA ESPECIALISTA ---
+  const [specialistConversations, setSpecialistConversations] = useState<SpecialistChatConversation[]>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+
+  // --- QUALIDADE TÉCNICA & GARANTIA ---
+  const [qualityTimeRange, setQualityTimeRange] = useState<number>(90);
+  const [qualityLevelFilter, setQualityLevelFilter] = useState<'ALL' | 'REVIEW_RECOMMENDED' | 'ATTENTION' | 'INFO'>('ALL');
+  const [qualitySummary, setQualitySummary] = useState<TechnicalQualitySummary | null>(null);
+
+  useEffect(() => {
+    try {
+      const loaded = getSpecialistConversations();
+      setSpecialistConversations(loaded);
+      if (loaded.length > 0) {
+        setSelectedConversationId(loaded[0].id);
+      }
+    } catch (e) {
+      console.warn('Erro ao carregar histórico de conversas:', e);
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      const summary = TechnicalQualityIntelligenceService.getQualitySummary(activeCompanyId || 'comp-1', qualityTimeRange);
+      setQualitySummary(summary);
+    } catch (e) {
+      console.warn('Erro ao calcular resumo de qualidade:', e);
+    }
+  }, [activeCompanyId, qualityTimeRange]);
+
   const [selectedCentralModel, setSelectedCentralModel] = useState<any | null>(null);
   const [centralSearchQuery, setCentralSearchQuery] = useState('');
   const [centralCategoryFilter, setCentralCategoryFilter] = useState('Todos');
@@ -970,8 +933,251 @@ export default function ApplianceExpert({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<DiagnosisResult | null>(null);
+  const visualResultRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (result && visualResultRef.current) {
+      visualResultRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [result]);
   const [importedParts, setImportedParts] = useState<Record<string, boolean>>({});
   const [offlineManuals, setOfflineManuals] = useState<DiagnosisResult[]>([]);
+
+  const [customModels, setCustomModels] = useState<DiagnosisResult[]>([]);
+  const [isAddingModel, setIsAddingModel] = useState(false);
+  const [formTab, setFormTab] = useState<'general' | 'components' | 'procedures' | 'library' | 'errors'>('general');
+  const [dbSearchQuery, setDbSearchQuery] = useState('');
+  const [dbTypeFilter, setDbTypeFilter] = useState<string>('Todos');
+
+  // --- FASE 9: EVOLUÇÃO DO CENTRO TÉCNICO INTELIGENTE ---
+  const [technicalSources, setTechnicalSources] = useState<any[]>(() => {
+    const stored = localStorage.getItem('appliance_expert_technical_sources');
+    return stored ? JSON.parse(stored) : [
+      {
+        id: "src1",
+        manufacturer: "Brastemp",
+        name: "Portal de Serviços Integrados Brastemp",
+        type: "manual_tecnico",
+        url: "https://www.portaldaeletrodomesticos.com.br",
+        status: "active",
+        updateFrequency: "Semestral",
+        createdAt: new Date().toISOString(),
+        reliabilityLevel: "high"
+      },
+      {
+        id: "src2",
+        manufacturer: "Electrolux",
+        name: "Electrolux Service Club",
+        type: "manual_servico",
+        url: "https://www.electroluxserviceclub.com.br",
+        status: "active",
+        updateFrequency: "Mensal",
+        createdAt: new Date().toISOString(),
+        reliabilityLevel: "high"
+      },
+      {
+        id: "src3",
+        manufacturer: "Samsung",
+        name: "Samsung Parts & Schematics Portal",
+        type: "catalogo_pecas",
+        url: "https://samsung-parts.com",
+        status: "active",
+        updateFrequency: "Sob Demanda",
+        createdAt: new Date().toISOString(),
+        reliabilityLevel: "high"
+      }
+    ];
+  });
+
+  const [customDocuments, setCustomDocuments] = useState<any[]>(() => {
+    const stored = localStorage.getItem('appliance_expert_custom_documents');
+    return stored ? JSON.parse(stored) : [];
+  });
+
+  const [manufacturersList, setManufacturersList] = useState<string[]>(() => {
+    const stored = localStorage.getItem('appliance_expert_manufacturers');
+    return stored ? JSON.parse(stored) : ["Brastemp", "Consul", "Electrolux", "Samsung", "LG", "Midea", "Panasonic"];
+  });
+
+  const [categoriesList, setCategoriesList] = useState<string[]>(() => {
+    const stored = localStorage.getItem('appliance_expert_categories');
+    return stored ? JSON.parse(stored) : ["Geladeira/Refrigerador", "Lavadora", "Ar Condicionado", "Outros"];
+  });
+
+  const [searchHistoryList, setSearchHistoryList] = useState<string[]>(() => {
+    const stored = localStorage.getItem('appliance_expert_search_history');
+    return stored ? JSON.parse(stored) : [];
+  });
+
+  const [favoritesList, setFavoritesList] = useState<string[]>(() => {
+    const stored = localStorage.getItem('appliance_expert_favorites');
+    return stored ? JSON.parse(stored) : [];
+  });
+
+  const [adminSubTab, setAdminSubTab] = useState<'models' | 'sources' | 'documents' | 'configs'>('models');
+
+  const [sourceMfg, setSourceMfg] = useState('');
+  const [sourceName, setSourceName] = useState('');
+  const [sourceType, setSourceType] = useState('manual_tecnico');
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [sourceStatus, setSourceStatus] = useState('active');
+  const [sourceFreq, setSourceFreq] = useState('Semestral');
+  const [sourceReliability, setSourceReliability] = useState('high');
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
+
+  const [docMfg, setDocMfg] = useState('');
+  const [docCategory, setDocCategory] = useState('Manuais');
+  const [docModel, setDocModel] = useState('');
+  const [docTitle, setDocTitle] = useState('');
+  const [docDesc, setDocDesc] = useState('');
+  const [docVersion, setDocVersion] = useState('1.0');
+  const [docDate, setDocDate] = useState('');
+  const [docKeywords, setDocKeywords] = useState('');
+  const [docContent, setDocContent] = useState('');
+  const [docIsPublic, setDocIsPublic] = useState(true);
+  const [docStatus, setDocStatus] = useState('active');
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+
+  const [newMfgName, setNewMfgName] = useState('');
+  const [newCatName, setNewCatName] = useState('');
+
+  const searchCacheRef = useRef<Record<string, any>>({});
+
+  useEffect(() => {
+    localStorage.setItem('appliance_expert_technical_sources', JSON.stringify(technicalSources));
+  }, [technicalSources]);
+
+  useEffect(() => {
+    localStorage.setItem('appliance_expert_custom_documents', JSON.stringify(customDocuments));
+  }, [customDocuments]);
+
+  useEffect(() => {
+    localStorage.setItem('appliance_expert_manufacturers', JSON.stringify(manufacturersList));
+  }, [manufacturersList]);
+
+  useEffect(() => {
+    localStorage.setItem('appliance_expert_categories', JSON.stringify(categoriesList));
+  }, [categoriesList]);
+
+  useEffect(() => {
+    localStorage.setItem('appliance_expert_search_history', JSON.stringify(searchHistoryList));
+  }, [searchHistoryList]);
+
+  useEffect(() => {
+    localStorage.setItem('appliance_expert_favorites', JSON.stringify(favoritesList));
+  }, [favoritesList]);
+
+  // Form states for adding/registering custom white goods models
+  const [editingModel, setEditingModel] = useState<DiagnosisResult | null>(null);
+  const [newModelBrand, setNewModelBrand] = useState('');
+  const [newModelCode, setNewModelCode] = useState('');
+  const [newModelType, setNewModelType] = useState('Refrigerador Frost Free');
+  const [newModelDesc, setNewModelDesc] = useState('');
+  const [newModelVoltage, setNewModelVoltage] = useState('127V / 220V');
+  const [newModelPower, setNewModelPower] = useState('');
+  const [newModelCons, setNewModelCons] = useState('');
+  const [newModelDims, setNewModelDims] = useState('');
+  const [newModelWeight, setNewModelWeight] = useState('');
+  const [newModelComp, setNewModelComp] = useState('');
+  const [newModelSchematic, setNewModelSchematic] = useState('');
+  const [newModelFaults, setNewModelFaults] = useState('');
+  
+  // Extended fields for phase 4 structured database
+  const [newModelFamily, setNewModelFamily] = useState('');
+  const [newModelRefrigerantGas, setNewModelRefrigerantGas] = useState('');
+  const [newModelGasCharge, setNewModelGasCharge] = useState('');
+  const [newModelCompressorType, setNewModelCompressorType] = useState('');
+  const [newModelMotors, setNewModelMotors] = useState('');
+  const [newModelResistances, setNewModelResistances] = useState('');
+  const [newModelFuses, setNewModelFuses] = useState('');
+  const [newModelSensors, setNewModelSensors] = useState('');
+  const [newModelToolsNeeded, setNewModelToolsNeeded] = useState('');
+
+  // Extended fields for phase 8 structured database
+  const [newModelCommercialName, setNewModelCommercialName] = useState('');
+  const [newModelManufacturerCode, setNewModelManufacturerCode] = useState('');
+  const [newModelCapacity, setNewModelCapacity] = useState('');
+  const [newModelFrequency, setNewModelFrequency] = useState('60 Hz');
+  const [newModelCurrent, setNewModelCurrent] = useState('');
+  const [newModelOilType, setNewModelOilType] = useState('');
+  const [newModelClimaticClass, setNewModelClimaticClass] = useState('');
+  const [newModelDefrostType, setNewModelDefrostType] = useState('');
+  const [newModelApplianceImageUrl, setNewModelApplianceImageUrl] = useState('');
+
+  // Procedimentos Técnicos
+  const [newModelProceduresDisassembly, setNewModelProceduresDisassembly] = useState('');
+  const [newModelProceduresElectrical, setNewModelProceduresElectrical] = useState('');
+  const [newModelProceduresMechanical, setNewModelProceduresMechanical] = useState('');
+  const [newModelProceduresElectronic, setNewModelProceduresElectronic] = useState('');
+  const [newModelProceduresDiagSequence, setNewModelProceduresDiagSequence] = useState('');
+  const [newModelProceduresAdjustments, setNewModelProceduresAdjustments] = useState('');
+  const [newModelProceduresCalibration, setNewModelProceduresCalibration] = useState('');
+  const [newModelProceduresPrecautions, setNewModelProceduresPrecautions] = useState('');
+
+  // Biblioteca Técnica
+  const [newModelManualTechnical, setNewModelManualTechnical] = useState('');
+  const [newModelManualService, setNewModelManualService] = useState('');
+  const [newModelManualExplodedView, setNewModelManualExplodedView] = useState('');
+  const [newModelManualElectricalDiagram, setNewModelManualElectricalDiagram] = useState('');
+  const [newModelTechnicalBulletins, setNewModelTechnicalBulletins] = useState('');
+  const [newModelManufacturerUpdates, setNewModelManufacturerUpdates] = useState('');
+
+  // Lists for dynamic adding
+  const [newModelErrorCodes, setNewModelErrorCodes] = useState<NonNullable<DiagnosisResult['errorCodes']>>([]);
+  const [newModelFrequentFaults, setNewModelFrequentFaults] = useState<NonNullable<DiagnosisResult['frequentFaults']>>([]);
+  const [newModelBoards, setNewModelBoards] = useState<NonNullable<DiagnosisResult['boards']>>([]);
+  const [newModelComponents, setNewModelComponents] = useState<NonNullable<DiagnosisResult['components']>>([]);
+  const [newModelManuals, setNewModelManuals] = useState<NonNullable<DiagnosisResult['manuals']>>([]);
+  const [newModelParts, setNewModelParts] = useState<NonNullable<DiagnosisResult['parts']>>([]);
+
+  // Temp states for list item inputs
+  const [tempErrorCode, setTempErrorCode] = useState('');
+  const [tempErrorName, setTempErrorName] = useState('');
+  const [tempErrorDesc, setTempErrorDesc] = useState('');
+  const [tempErrorCause, setTempErrorCause] = useState('');
+  const [tempErrorTrace, setTempErrorTrace] = useState('');
+
+  const [tempFaultProblem, setTempFaultProblem] = useState('');
+  const [tempFaultSolution, setTempFaultSolution] = useState('');
+  const [tempFaultOccurrences, setTempFaultOccurrences] = useState('Média');
+  const [tempFaultSuccess, setTempFaultSuccess] = useState('95%');
+  const [tempFaultObs, setTempFaultObs] = useState('');
+
+  const [tempBoardCode, setTempBoardCode] = useState('');
+  const [tempBoardName, setTempBoardName] = useState('');
+  const [tempBoardDesc, setTempBoardDesc] = useState('');
+  const [tempBoardFunc, setTempBoardFunc] = useState('');
+  const [tempBoardCompat, setTempBoardCompat] = useState('');
+
+  const [tempCompName, setTempCompName] = useState('');
+  const [tempCompType, setTempCompType] = useState('');
+  const [tempCompDesc, setTempCompDesc] = useState('');
+  const [tempCompFunc, setTempCompFunc] = useState('');
+  const [tempCompEquiv, setTempCompEquiv] = useState('');
+  const [tempCompSub, setTempCompSub] = useState('');
+
+  const [tempManualTitle, setTempManualTitle] = useState('');
+  const [tempManualType, setTempManualType] = useState('Manual Técnico');
+  const [tempManualLink, setTempManualLink] = useState('');
+  const [tempManualDesc, setTempManualDesc] = useState('');
+
+  const [tempPartCode, setTempPartCode] = useState('');
+  const [tempPartDesc, setTempPartDesc] = useState('');
+  const [tempPartApp, setTempPartApp] = useState('');
+  const [tempPartCompat, setTempPartCompat] = useState('');
+  const [tempPartSub, setTempPartSub] = useState('');
+  const [tempPartPrice, setTempPartPrice] = useState('');
+
+  // Live Camera states
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const [isScanningProgress, setIsScanningProgress] = useState(false);
+  const [isMirrored, setIsMirrored] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   // Phase 6 Comparator and Library States
   const [compareModelA, setCompareModelA] = useState<string>('BWH11A');
@@ -1451,12 +1657,7 @@ export default function ApplianceExpert({
     return { companyHistory, similarCases };
   };
 
-  const [recentConsults, setRecentConsults] = useState<Array<{ model: string; brand: string; desc: string; time: string }>>([
-    { model: "BWH11A", brand: "Brastemp", desc: "Lavadora de Roupas Ative 11kg", time: "Há 4 min" },
-    { model: "DF50", brand: "Electrolux", desc: "Refrigerador Frost Free 430L", time: "Há 12 min" },
-    { model: "WD10M44530S", brand: "Samsung", desc: "Lava e Seca EcoBubble Inverter", time: "Há 35 min" },
-    { model: "CRM54B", brand: "Consul", desc: "Refrigerador Frost Free 410L", time: "Há 1 hora" },
-  ]);
+  const [recentConsults, setRecentConsults] = useState<Array<{ model: string; brand: string; desc: string; time: string }>>([]);
 
   // Load recent consults from localStorage on mount
   useEffect(() => {
@@ -1474,13 +1675,16 @@ export default function ApplianceExpert({
   useEffect(() => {
     if (result) {
       const newConsult = {
-        model: result.model,
-        brand: result.brand,
+        model: result.model || "NÃO CONFIRMADO",
+        brand: result.brand || "NÃO CONFIRMADO",
         desc: result.type || result.description || "Consulta Técnica",
         time: "Agora mesmo"
       };
       setRecentConsults(prev => {
-        const filtered = prev.filter(c => !(c.model.toLowerCase() === newConsult.model.toLowerCase() && c.brand.toLowerCase() === newConsult.brand.toLowerCase()));
+        const filtered = prev.filter(c => !(
+          (c.model ?? '').toLowerCase() === (newConsult.model ?? '').toLowerCase() &&
+          (c.brand ?? '').toLowerCase() === (newConsult.brand ?? '').toLowerCase()
+        ));
         const updated = [newConsult, ...filtered].slice(0, 5);
         localStorage.setItem('appliance_expert_recent_consults', JSON.stringify(updated));
         return updated;
@@ -1684,13 +1888,105 @@ export default function ApplianceExpert({
   const universalResults = getUniversalSearchResults();
 
   // Dynamic Dashboard Stats computation
-  const warrantyCount = receipts.filter(r => !r.deleted && r.warranty).length;
+  const warrantyCount = receipts.filter(r => 
+    !r.deleted && 
+    Boolean(r.warranty && r.warranty.trim() !== '' && !['sem garantia', 'nenhuma', 'não', 'nao', '0', 'sem'].includes(r.warranty.toLowerCase().trim()))
+  ).length;
   
   const warrantyReturnsCount = visits.filter(v => !v.deleted && v.isWarrantyReturn).length;
   const totalOSCount = receipts.filter(r => !r.deleted).length;
-  const dynamicReturnRate = totalOSCount > 0 ? ((warrantyReturnsCount / totalOSCount) * 100).toFixed(1) : "2.4";
+  const dynamicReturnRate = totalOSCount > 0 ? Math.min(100, (warrantyReturnsCount / totalOSCount) * 100).toFixed(1) : "0.0";
+  const dynamicFieldEfficiency = totalOSCount > 0 ? Math.max(0, Math.min(100, ((totalOSCount - warrantyReturnsCount) / totalOSCount) * 100)).toFixed(1) : "100.0";
+  const dynamicWarrantyIndex = totalOSCount > 0 ? Math.min(100, (warrantyCount / totalOSCount) * 100).toFixed(1) : "0.0";
 
-  // Dynamic Equipments List
+  // Dynamic Service Time Stats from actual OS Data
+  const getDynamicTimeStats = () => {
+    const categoryMap: Record<string, { totalTime: number; count: number; withTimeCount: number }> = {};
+    
+    receipts.forEach(r => {
+      if (!r.deleted && r.equipment) {
+        const eq = r.equipment.toLowerCase();
+        let cat = 'Outros Equipamentos';
+        if (eq.includes('lava') || eq.includes('bw') || eq.includes('cwh') || eq.includes('secadora')) {
+          cat = 'Lavadoras / Lava e Seca';
+        } else if (eq.includes('refri') || eq.includes('geladeira') || eq.includes('df') || eq.includes('brm') || eq.includes('bre') || eq.includes('frost')) {
+          cat = 'Refrigeradores / Frost Free';
+        } else if (eq.includes('ar ') || eq.includes('split') || eq.includes('condicionado') || eq.includes('inverter')) {
+          cat = 'Ar Condicionado / Split';
+        } else if (eq.includes('micro') || eq.includes('fogão') || eq.includes('fogao') || eq.includes('cooktop')) {
+          cat = 'Cocção / Micro-ondas';
+        }
+
+        if (!categoryMap[cat]) {
+          categoryMap[cat] = { totalTime: 0, count: 0, withTimeCount: 0 };
+        }
+        categoryMap[cat].count += 1;
+
+        if (r.rootCauseRepairTime) {
+          const match = r.rootCauseRepairTime.match(/(\d+)/);
+          if (match) {
+            const mins = parseInt(match[1], 10);
+            if (!isNaN(mins) && mins > 0) {
+              categoryMap[cat].totalTime += mins;
+              categoryMap[cat].withTimeCount += 1;
+            }
+          }
+        }
+      }
+    });
+
+    const entries = Object.entries(categoryMap);
+    if (entries.length === 0) {
+      return [];
+    }
+
+    const maxCount = Math.max(...entries.map(([_, d]) => d.count), 1);
+    return entries.map(([category, data]) => {
+      const avgMins = data.withTimeCount > 0 ? Math.round(data.totalTime / data.withTimeCount) : null;
+      return {
+        category,
+        time: avgMins ? `${avgMins} min (média)` : `${data.count} OS atendida(s)`,
+        pct: Math.min(100, Math.max(15, Math.round((data.count / maxCount) * 100)))
+      };
+    });
+  };
+
+  const displayTimeStats = getDynamicTimeStats();
+
+  // Dynamic Technical Bulletins from Technical Database and Catalogs
+  const getDynamicBulletins = () => {
+    const bulletins: Array<{ title: string; desc: string; type: string; model?: string }> = [];
+    
+    // Check custom models and techDb models
+    [...customModels, ...techDb.models].forEach((m: any) => {
+      if (m.technicalBulletins && typeof m.technicalBulletins === 'string' && m.technicalBulletins.trim()) {
+        bulletins.push({
+          title: `Boletim Técnico: ${m.brand || ''} ${m.model || m.modelCode || ''}`,
+          desc: m.technicalBulletins,
+          type: 'BOLETIM TÉCNICO',
+          model: m.model || m.modelCode
+        });
+      }
+      if (Array.isArray(m.manuals)) {
+        m.manuals.forEach((man: any) => {
+          if (man.type?.toLowerCase().includes('boletim') || man.title?.toLowerCase().includes('boletim')) {
+            bulletins.push({
+              title: man.title,
+              desc: man.description || `Documento técnico de engenharia vinculado ao modelo ${m.model || m.modelCode}.`,
+              type: 'BOLETIM DE ENGENHARIA',
+              model: m.model || m.modelCode
+            });
+          }
+        });
+      }
+    });
+
+    return bulletins.slice(0, 3);
+  };
+
+  const displayBulletins = getDynamicBulletins();
+
+  // Dynamic Equipments List from actual Receipts and Visits
   const getDynamicEquipStats = () => {
     const counts: Record<string, number> = {};
     receipts.forEach(r => {
@@ -1711,32 +2007,10 @@ export default function ApplianceExpert({
     return sorted;
   };
 
-  const computedEquip = getDynamicEquipStats();
-  const defaultEquip = [
-    { name: "Brastemp BWH11A (Lavadora Ative!)", count: 42 },
-    { name: "Electrolux DF50 (Refrigerador Frost Free)", count: 29 },
-    { name: "Samsung WD10M (Lava e Seca)", count: 20 },
-    { name: "Consul CRM54B (Refrigerador)", count: 14 },
-  ];
-  const finalEquipCounts: Record<string, number> = {};
-  defaultEquip.forEach(item => {
-    finalEquipCounts[item.name] = item.count;
-  });
-  computedEquip.forEach(item => {
-    const matchedKey = Object.keys(finalEquipCounts).find(k => k.toLowerCase().includes(item.name.toLowerCase()) || item.name.toLowerCase().includes(k.split(' (')[0].toLowerCase()));
-    if (matchedKey) {
-      finalEquipCounts[matchedKey] += item.count;
-    } else {
-      finalEquipCounts[item.name] = item.count;
-    }
-  });
-  const finalEquipList = Object.entries(finalEquipCounts)
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 4);
-  const totalEquipCount = finalEquipList.reduce((sum, item) => sum + item.count, 0);
-  const displayEquipList = finalEquipList.map((item, index) => {
-    const pct = totalEquipCount > 0 ? Math.round((item.count / totalEquipCount) * 100) : 25;
+  const computedEquip = getDynamicEquipStats().slice(0, 4);
+  const totalEquipCount = computedEquip.reduce((sum, item) => sum + item.count, 0);
+  const displayEquipList = computedEquip.map((item, index) => {
+    const pct = totalEquipCount > 0 ? Math.round((item.count / totalEquipCount) * 100) : 0;
     const colors = ["bg-indigo-500", "bg-cyan-500", "bg-teal-500", "bg-amber-500"];
     return {
       name: item.name,
@@ -1746,15 +2020,28 @@ export default function ApplianceExpert({
     };
   });
 
-  // Dynamic Spare Parts List
+  // Dynamic Spare Parts List from actual OS budget items (Filtering out non-part services)
+  const SERVICE_KEYWORDS = [
+    'mao de obra', 'mão de obra', 'visita', 'taxa', 'limpeza', 'higienizacao', 'higienização',
+    'instalacao', 'instalação', 'revisao', 'revisão', 'desmontar', 'montar', 'troca de',
+    'servico', 'serviço', 'frete', 'recarga', 'carga de gas', 'carga de gás', 'reparo',
+    'conserto', 'regulagem', 'alinhamento', 'inspecao', 'inspeção', 'diagnostico', 'diagnóstico',
+    'avaliacao', 'avaliação', 'teste', 'socorro'
+  ];
+
+  const isServiceItem = (desc: string): boolean => {
+    const lower = desc.toLowerCase().trim();
+    return SERVICE_KEYWORDS.some(k => lower.includes(k));
+  };
+
   const getDynamicPartsStats = () => {
     const counts: Record<string, number> = {};
     receipts.forEach(r => {
       if (!r.deleted && r.budgetItems) {
         r.budgetItems.forEach(item => {
-          if (item.description) {
+          if (item.description && !isServiceItem(item.description)) {
             const desc = item.description.trim();
-            counts[desc] = (counts[desc] || 0) + item.quantity;
+            counts[desc] = (counts[desc] || 0) + (item.quantity || 1);
           }
         });
       }
@@ -1764,31 +2051,9 @@ export default function ApplianceExpert({
       .sort((a, b) => b.count - a.count);
   };
 
-  const computedParts = getDynamicPartsStats();
-  const defaultParts = [
-    { name: "Sensor de Temperatura NTC 2.7kΩ/10kΩ", count: 145 },
-    { name: "Termofusível de Segurança 72°C", count: 98 },
-    { name: "Eletrobomba de Drenagem Universal", count: 84 },
-    { name: "Circuito Integrado Switcher LNK306PN", count: 67 },
-  ];
-  const finalPartsCounts: Record<string, number> = {};
-  defaultParts.forEach(item => {
-    finalPartsCounts[item.name] = item.count;
-  });
-  computedParts.forEach(item => {
-    const matchedKey = Object.keys(finalPartsCounts).find(k => k.toLowerCase().includes(item.name.toLowerCase()) || item.name.toLowerCase().includes(k.toLowerCase()));
-    if (matchedKey) {
-      finalPartsCounts[matchedKey] += item.count;
-    } else {
-      finalPartsCounts[item.name] = item.count;
-    }
-  });
-  const finalPartsList = Object.entries(finalPartsCounts)
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 4);
-  const maxPartCount = Math.max(...finalPartsList.map(p => p.count), 1);
-  const displayPartsList = finalPartsList.map((item, index) => {
+  const computedParts = getDynamicPartsStats().slice(0, 4);
+  const maxPartCount = computedParts.length > 0 ? Math.max(...computedParts.map(p => p.count), 1) : 1;
+  const displayPartsList = computedParts.map((item, index) => {
     const pct = Math.round((item.count / maxPartCount) * 100);
     const colors = ["bg-rose-500", "bg-orange-500", "bg-violet-500", "bg-emerald-500"];
     return {
@@ -1799,7 +2064,7 @@ export default function ApplianceExpert({
     };
   });
 
-  // Dynamic Defects
+  // Dynamic Defects from actual OSs
   const getDynamicDefectsStats = () => {
     const counts: Record<string, number> = {};
     receipts.forEach(r => {
@@ -1813,36 +2078,226 @@ export default function ApplianceExpert({
       .sort((a, b) => b.count - a.count);
   };
 
-  const computedDefects = getDynamicDefectsStats();
-  const defaultDefects = [
-    { title: "Bloqueio de gelo no evaporador", desc: "Perda de leitura do sensor NTC ou queima da resistência de degelo.", stat: "34% Ref" },
-    { title: "Placa totalmente inativa / apagada", desc: "Queima da fonte de alimentação por picos de surto ou oscilações na rede.", stat: "28% Lav" },
-    { title: "Ruído metálico forte na centrifugação", desc: "Infiltração de água no rolamento mecânico por desgaste do retentor.", stat: "21% Lav" },
-    { title: "Transbordamento de água", desc: "Obstrução da mangueira do pressostato ou falha linear do sensor de nível.", stat: "17% Lav" }
-  ];
-  const finalDefectsList = [...defaultDefects];
-  computedDefects.forEach(cd => {
-    const exists = finalDefectsList.some(d => d.title.toLowerCase().includes(cd.title.toLowerCase()) || cd.title.toLowerCase().includes(d.title.toLowerCase()));
-    if (!exists) {
-      finalDefectsList.unshift({
-        title: cd.title,
-        desc: `Registrado em ${cd.count} ordem(ns) de serviço no sistema.`,
-        stat: "Recorrente"
-      });
-    }
-  });
-  const displayDefectsList = finalDefectsList.slice(0, 4);
+  const computedDefects = getDynamicDefectsStats().slice(0, 4);
+  const displayDefectsList = computedDefects.map(cd => ({
+    title: cd.title,
+    desc: `Identificado em ${cd.count} ordem(ns) de serviço no sistema.`,
+    stat: `${cd.count} OS`
+  }));
+
+  // Dynamic Equipment Warranty Returns
+  const getDynamicWarrantyReturnsByEquip = () => {
+    const counts: Record<string, number> = {};
+    visits.filter(v => !v.deleted && v.isWarrantyReturn && v.equipment).forEach(v => {
+      const eq = v.equipment.trim();
+      counts[eq] = (counts[eq] || 0) + 1;
+    });
+    return Object.entries(counts)
+      .map(([model, count]) => ({
+        model,
+        rate: `${count} retorno(s) registrado(s)`,
+        color: count > 2 ? "bg-rose-500" : "bg-amber-500"
+      }))
+      .slice(0, 3);
+  };
+  const displayReturnsByEquip = getDynamicWarrantyReturnsByEquip();
   
   // Custom interactive tabs for the Diagnosis Results
   const [resultTab, setResultTab] = useState<'model_dashboard' | 'overview' | 'boards' | 'schematics' | 'components' | 'faults' | 'procedures' | 'videos' | 'parts' | 'symptom_diag' | 'checklist' | 'history' | 'specs' | 'defects' | 'errors' | 'manuals' | 'diagrams' | 'real_cases' | 'ai_expert'>('model_dashboard');
   const [selectedPartForCompatibility, setSelectedPartForCompatibility] = useState<any | null>(null);
-  const diagnosisCache = useRef<Record<string, DiagnosisResult>>({});
 
   // Interactive AI Symptom Diagnosis Center
   const [symptomInput, setSymptomInput] = useState('');
   const [isSymptomLoading, setIsSymptomLoading] = useState(false);
   const [symptomResult, setSymptomResult] = useState<SymptomDiagnosisResult | null>(null);
   const [symptomError, setSymptomError] = useState<string | null>(null);
+
+  // BUILD G-03: Centro de Conhecimento NexusTech States & Contextual Memory
+  const [centroConhecimentoQuery, setCentroConhecimentoQuery] = useState('');
+  const [isCentroSearchLoading, setIsCentroSearchLoading] = useState(false);
+  const [centroConhecimentoResult, setCentroConhecimentoResult] = useState<CentroConhecimentoResult | null>(null);
+  
+  // Session memory to retain equipment, brand, model, measurements, hypotheses
+  const [contextualSession, setContextualSession] = useState<{
+    equipment?: string;
+    model?: string;
+    brand?: string;
+    measurements?: string[];
+    hypotheses?: string[];
+    images?: string[];
+    docsConsulted?: string[];
+  }>({});
+
+  const handleCentroConhecimentoSearchSubmit = async (e?: React.FormEvent, customQueryText?: string) => {
+    if (e) e.preventDefault();
+    const queryToRun = customQueryText !== undefined ? customQueryText.trim() : centroConhecimentoQuery.trim();
+    if (!queryToRun) {
+      onShowNotification("Digite sua dúvida técnica ou sintoma para pesquisar no Centro de Conhecimento.", "error");
+      return;
+    }
+
+    // Reset previous result to prevent stale data bleed
+    setCentroConhecimentoResult(null);
+    setIsCentroSearchLoading(true);
+    try {
+      const userRef: GlobalUserRef = {
+        userId: 'current-tech-specialist',
+        userName: 'Técnico Especialista',
+        userEmail: 'tecnico@nexustech.os',
+        userRole: 'tecnico'
+      };
+
+      const assistantMsg: SpecialistAiMessage = await queryNexusAITechnicalSpecialist(
+        queryToRun,
+        [],
+        userRef,
+        'tenant-default',
+        undefined,
+        undefined
+      );
+
+      const intent = assistantMsg.queryUnderstanding?.intent || 'GENERAL_TECHNICAL_QUERY';
+      const isCompatibility = intent === 'PART_COMPATIBILITY';
+      const isTechSpec = intent === 'TECHNICAL_SPECIFICATION';
+      const isNonDiagnostic = isCompatibility || isTechSpec;
+
+      // Build hypotheses ONLY if it's a fault diagnosis query with actual hypotheses data
+      let hypotheses: Array<{ title: string; description: string; probability: 'Alta' | 'Média' | 'Baixa' }> = [];
+      if (!isNonDiagnostic && assistantMsg.diagnosticEngine?.hipoteses) {
+        hypotheses = assistantMsg.diagnosticEngine.hipoteses.map(h => ({
+          title: h.causa || h.componente,
+          description: h.justificativa || `Probabilidade estimada de ${h.probabilidadeAtual}%`,
+          probability: (h.probabilidadeAtual > 50 ? 'Alta' : h.probabilidadeAtual > 25 ? 'Média' : 'Baixa') as ('Alta' | 'Média' | 'Baixa')
+        }));
+      }
+
+      const structured: CentroConhecimentoResult = {
+        query: queryToRun,
+        resumoTecnico: assistantMsg.summary || assistantMsg.technicalAnswer || "Parecer técnico processado pelo Especialista NexusTech OS.",
+        technicalAnswer: assistantMsg.technicalAnswer || assistantMsg.text,
+        explanation: assistantMsg.explanation,
+        intent: intent,
+        queryUnderstanding: assistantMsg.queryUnderstanding,
+        evidenceDecision: assistantMsg.evidenceDecision,
+        externalSourcesValidated: assistantMsg.externalSourcesValidated,
+        technicalClaims: assistantMsg.technicalClaims,
+        externalSearchTriggered: assistantMsg.externalSearchTriggered,
+        externalSearchNotice: assistantMsg.externalSearchNotice,
+        evidenceStatus: assistantMsg.evidenceStatus,
+        insufficientData: assistantMsg.insufficientData,
+        hipoteses: isNonDiagnostic ? [] : hypotheses,
+        probabilidadesResumo: (!isNonDiagnostic && hypotheses.length > 0) ? `Distribuição baseada em ${hypotheses.length} hipóteses de engenharia analisadas.` : undefined,
+        documentacaoOficial: (assistantMsg.citedDocuments || []).map(doc => ({
+          title: doc.nome,
+          type: doc.categoria || "Documento Técnico",
+          code: doc.modelo || doc.id,
+          link: doc.url
+        })),
+        casosReais: isNonDiagnostic ? [] : (assistantMsg.realCasesConsulted || []).map(c => ({
+          model: c.model,
+          defect: c.symptom || c.errorCode || "Defeito de bancada",
+          solution: c.solutionApplied || c.rootCause,
+          rate: c.similarityScore ? `${c.similarityScore}% Similaridade` : "Resolvido em bancada"
+        })),
+        testesRecomendados: (!isNonDiagnostic && assistantMsg.diagnosticEngine?.proximoTesteMaisEficiente) ? [
+          {
+            step: "Passo 1",
+            tool: "Multímetro Digital / Equipamento de Bancada",
+            action: assistantMsg.diagnosticEngine.proximoTesteMaisEficiente,
+            expectedValue: "Conforme especificações de fábrica"
+          }
+        ] : [],
+        proximaAcao: isNonDiagnostic ? undefined : assistantMsg.diagnosticEngine?.proximoTesteMaisEficiente,
+        conclusao: assistantMsg.explanation || assistantMsg.summary,
+        grauDeConfianca: isCompatibility 
+          ? `Alta Confiança • Auditoria de Intercambialidade (Fase 1.5)` 
+          : isTechSpec && assistantMsg.insufficientData
+            ? `Baixa Confiança • Especificação Ausente no Acervo (Fase 1.5 & 2)`
+            : `${assistantMsg.confidence || 'Alta'} Confiança • ${assistantMsg.confidenceReason || 'Auditado via IA Especialista (Fase 2 Grounding)'}`,
+        sourcesSearched: [
+          "Base Privada do Tenant",
+          "Biblioteca Oficial NexusTech",
+          "Base de Casos Reais de Bancada",
+          ...(assistantMsg.externalSearchTriggered ? ["Grounding Externo Controlado (Fontes Homologadas)"] : []),
+          "Busca Híbrida Inteligente (Fase 1)",
+          "Validador de Entidades & Intenção (Fase 1.5)"
+        ]
+      };
+
+      setCentroConhecimentoResult(structured);
+
+      // Persistir no histórico de conversas da IA Especialista
+      try {
+        const title = queryToRun.length > 45 ? queryToRun.substring(0, 45) + '...' : queryToRun;
+        const newConv = createNewSpecialistConversation(title);
+        const userMsg: SpecialistAiMessage = {
+          id: `usr-${Date.now()}`,
+          role: 'user',
+          timestamp: new Date().toISOString(),
+          text: queryToRun
+        };
+        newConv.messages.push(userMsg);
+        newConv.messages.push(assistantMsg);
+        const updatedList = getSpecialistConversations();
+        setSpecialistConversations(updatedList);
+        setSelectedConversationId(newConv.id);
+      } catch (histErr) {
+        console.warn('Erro ao registrar histórico de atendimento:', histErr);
+      }
+
+      playConfirmationBeep();
+      onShowNotification("Consulta processada pela IA Especialista!", "success");
+
+    } catch (err: any) {
+      console.error("Erro na consulta técnica do Especialista:", err);
+      onShowNotification("Não foi possível concluir a análise técnica no momento. Tente novamente.", "error");
+      setCentroConhecimentoResult(null);
+    } finally {
+      setIsCentroSearchLoading(false);
+    }
+  };
+
+  const handleShortcutClick = (shortcutType: string) => {
+    let q = '';
+    if (shortcutType === 'Diagnosticar Equipamento') {
+      q = `Diagnosticar equipamento ${activeSymptomBrand} ${activeSymptomModel || ''} com sintoma de ${activeSymptomName}`;
+    } else if (shortcutType === 'Consultar Código de Erro') {
+      q = `Consultar código de erro no painel do aparelho ${activeSymptomBrand} ${activeSymptomModel || ''}`;
+    } else if (shortcutType === 'Consultar Componente') {
+      q = `Consultar especificações de componente, teste de resistência e pinout para ${activeSymptomBrand} ${activeSymptomModel || ''}`;
+    } else if (shortcutType === 'Interpretar Foto') {
+      setActiveTab('camera');
+      onShowNotification("Ativando inteligência visual para captura de foto da etiqueta/placa...", "success");
+      return;
+    } else if (shortcutType === 'Interpretar Manual') {
+      q = `Interpretar manual técnico e esquema elétrico oficial para ${activeSymptomBrand} ${activeSymptomModel || ''}`;
+    } else if (shortcutType === 'Continuar Atendimento' || shortcutType === 'Histórico do Atendimento') {
+      if (selectedReceiptId) {
+        const activeOS = receipts.find(r => r.id === selectedReceiptId);
+        q = `Continuar atendimento OS #${activeOS?.receiptNumber || ''} (${activeOS?.clientName || ''}) - Equipamento: ${activeOS?.equipment || ''} - Sintoma: ${activeOS?.defect || activeOS?.description || ''}`;
+      } else {
+        q = `Continuar atendimento para ${activeSymptomBrand} ${activeSymptomModel || ''} - Sintoma: ${activeSymptomName}`;
+      }
+    } else if (shortcutType === 'Nova Consulta') {
+      setCapturedImage(null);
+      setResult(null);
+      setSelectedTechnicalModel(null);
+      
+      setCentroConhecimentoQuery('');
+      setCentroConhecimentoResult(null);
+      setSymptomResult(null);
+      setSymptomInput('');
+      setModelCode('');
+      setError(null);
+      setIsLoading(false);
+      setIsCameraActive(false);
+      onShowNotification("Nova consulta iniciada no Centro de Conhecimento.", "success");
+      return;
+    }
+
+    setCentroConhecimentoQuery(q);
+    handleCentroConhecimentoSearchSubmit(undefined, q);
+  };
 
   // Phase 5 Advanced Integration and Guided Flow States
   const [selectedReceiptId, setSelectedReceiptId] = useState<string>('');
@@ -2739,11 +3194,11 @@ Recomendação Crítica: ${result?.iaSummary || 'Efetuar rotinas de medições e
 
       // DYNAMIC RELATION-BASED HYPOTHESES FROM PHASE 13 RELATIONAL BASE
       // Search for models in techDb matching activeSymptomModel
-      const matchedModels = techDb.models.filter(m => 
-        m.model.toUpperCase() === (activeSymptomModel || '').toUpperCase() || 
-        m.model.toUpperCase().includes((activeSymptomModel || '').toUpperCase()) ||
-        (activeSymptomModel || '').toUpperCase().includes(m.model.toUpperCase())
-      );
+      const matchedModels = techDb.models.filter(m => {
+        const mm = (m.model || '').toUpperCase();
+        const asm = (activeSymptomModel || '').toUpperCase();
+        return mm === asm || mm.includes(asm) || (asm.length > 0 && asm.includes(mm));
+      });
 
       matchedModels.forEach(model => {
         // Find symptoms associated with this model, or matching the symptom query name
@@ -3100,18 +3555,18 @@ Recomendação Crítica: ${result?.iaSummary || 'Efetuar rotinas de medições e
 
       // Match with configured custom technical rules (Phase 18 Motor de Regras)
       const activeRules = technicalRules.filter(r => {
-        const rBrand = r.brand.toLowerCase();
-        const rModel = r.model.toLowerCase();
-        const rSymptom = r.symptom.toLowerCase();
+        const rBrand = (r.brand ?? '').toLowerCase();
+        const rModel = (r.model ?? '').toLowerCase();
+        const rSymptom = (r.symptom ?? '').toLowerCase();
         
         const mBrand = (activeSymptomBrand || '').toLowerCase();
         const mModel = (activeSymptomModel || '').toLowerCase();
         const mSymptom = (activeSymptomName || '').toLowerCase();
 
         return (
-          (rBrand === mBrand || mBrand.includes(rBrand) || rBrand.includes(mBrand)) &&
-          (rModel === mModel || mModel.includes(rModel) || rModel.includes(mModel)) &&
-          (rSymptom === mSymptom || mSymptom.includes(rSymptom) || rSymptom.includes(mSymptom))
+          (rBrand === mBrand || (mBrand && rBrand && (mBrand.includes(rBrand) || rBrand.includes(mBrand)))) &&
+          (rModel === mModel || (mModel && rModel && (mModel.includes(rModel) || rModel.includes(mModel)))) &&
+          (rSymptom === mSymptom || (mSymptom && rSymptom && (mSymptom.includes(rSymptom) || rSymptom.includes(mSymptom))))
         );
       });
 
@@ -4825,230 +5280,7 @@ ${checklistItems.map(item => {
       </div>
     );
   };
-  const [customModels, setCustomModels] = useState<DiagnosisResult[]>([]);
-  const [isAddingModel, setIsAddingModel] = useState(false);
-  const [formTab, setFormTab] = useState<'general' | 'components' | 'procedures' | 'library' | 'errors'>('general');
-  const [dbSearchQuery, setDbSearchQuery] = useState('');
-  const [dbTypeFilter, setDbTypeFilter] = useState<string>('Todos');
 
-  // --- FASE 9: EVOLUÇÃO DO CENTRO TÉCNICO INTELIGENTE ---
-  const [technicalSources, setTechnicalSources] = useState<any[]>(() => {
-    const stored = localStorage.getItem('appliance_expert_technical_sources');
-    return stored ? JSON.parse(stored) : [
-      {
-        id: "src1",
-        manufacturer: "Brastemp",
-        name: "Portal de Serviços Integrados Brastemp",
-        type: "manual_tecnico",
-        url: "https://www.portaldaeletrodomesticos.com.br",
-        status: "active",
-        updateFrequency: "Semestral",
-        createdAt: new Date().toISOString(),
-        reliabilityLevel: "high"
-      },
-      {
-        id: "src2",
-        manufacturer: "Electrolux",
-        name: "Electrolux Service Club",
-        type: "manual_servico",
-        url: "https://www.electroluxserviceclub.com.br",
-        status: "active",
-        updateFrequency: "Mensal",
-        createdAt: new Date().toISOString(),
-        reliabilityLevel: "high"
-      },
-      {
-        id: "src3",
-        manufacturer: "Samsung",
-        name: "Samsung Parts & Schematics Portal",
-        type: "catalogo_pecas",
-        url: "https://samsung-parts.com",
-        status: "active",
-        updateFrequency: "Sob Demanda",
-        createdAt: new Date().toISOString(),
-        reliabilityLevel: "high"
-      }
-    ];
-  });
-
-  const [customDocuments, setCustomDocuments] = useState<any[]>(() => {
-    const stored = localStorage.getItem('appliance_expert_custom_documents');
-    return stored ? JSON.parse(stored) : [];
-  });
-
-  const [manufacturersList, setManufacturersList] = useState<string[]>(() => {
-    const stored = localStorage.getItem('appliance_expert_manufacturers');
-    return stored ? JSON.parse(stored) : ["Brastemp", "Consul", "Electrolux", "Samsung", "LG", "Midea", "Panasonic"];
-  });
-
-  const [categoriesList, setCategoriesList] = useState<string[]>(() => {
-    const stored = localStorage.getItem('appliance_expert_categories');
-    return stored ? JSON.parse(stored) : ["Geladeira/Refrigerador", "Lavadora", "Ar Condicionado", "Outros"];
-  });
-
-  const [searchHistoryList, setSearchHistoryList] = useState<string[]>(() => {
-    const stored = localStorage.getItem('appliance_expert_search_history');
-    return stored ? JSON.parse(stored) : [];
-  });
-
-  const [favoritesList, setFavoritesList] = useState<string[]>(() => {
-    const stored = localStorage.getItem('appliance_expert_favorites');
-    return stored ? JSON.parse(stored) : [];
-  });
-
-  const [adminSubTab, setAdminSubTab] = useState<'models' | 'sources' | 'documents' | 'configs'>('models');
-
-  const [sourceMfg, setSourceMfg] = useState('');
-  const [sourceName, setSourceName] = useState('');
-  const [sourceType, setSourceType] = useState('manual_tecnico');
-  const [sourceUrl, setSourceUrl] = useState('');
-  const [sourceStatus, setSourceStatus] = useState('active');
-  const [sourceFreq, setSourceFreq] = useState('Semestral');
-  const [sourceReliability, setSourceReliability] = useState('high');
-  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
-
-  const [docMfg, setDocMfg] = useState('');
-  const [docCategory, setDocCategory] = useState('Manuais');
-  const [docModel, setDocModel] = useState('');
-  const [docTitle, setDocTitle] = useState('');
-  const [docDesc, setDocDesc] = useState('');
-  const [docVersion, setDocVersion] = useState('1.0');
-  const [docDate, setDocDate] = useState('');
-  const [docKeywords, setDocKeywords] = useState('');
-  const [docContent, setDocContent] = useState('');
-  const [docIsPublic, setDocIsPublic] = useState(true);
-  const [docStatus, setDocStatus] = useState('active');
-  const [editingDocId, setEditingDocId] = useState<string | null>(null);
-
-  const [newMfgName, setNewMfgName] = useState('');
-  const [newCatName, setNewCatName] = useState('');
-
-  const searchCacheRef = useRef<Record<string, any>>({});
-
-  useEffect(() => {
-    localStorage.setItem('appliance_expert_technical_sources', JSON.stringify(technicalSources));
-  }, [technicalSources]);
-
-  useEffect(() => {
-    localStorage.setItem('appliance_expert_custom_documents', JSON.stringify(customDocuments));
-  }, [customDocuments]);
-
-  useEffect(() => {
-    localStorage.setItem('appliance_expert_manufacturers', JSON.stringify(manufacturersList));
-  }, [manufacturersList]);
-
-  useEffect(() => {
-    localStorage.setItem('appliance_expert_categories', JSON.stringify(categoriesList));
-  }, [categoriesList]);
-
-  useEffect(() => {
-    localStorage.setItem('appliance_expert_search_history', JSON.stringify(searchHistoryList));
-  }, [searchHistoryList]);
-
-  useEffect(() => {
-    localStorage.setItem('appliance_expert_favorites', JSON.stringify(favoritesList));
-  }, [favoritesList]);
-
-  // Form states for adding/registering custom white goods models
-  const [editingModel, setEditingModel] = useState<DiagnosisResult | null>(null);
-  const [newModelBrand, setNewModelBrand] = useState('');
-  const [newModelCode, setNewModelCode] = useState('');
-  const [newModelType, setNewModelType] = useState('Refrigerador Frost Free');
-  const [newModelDesc, setNewModelDesc] = useState('');
-  const [newModelVoltage, setNewModelVoltage] = useState('127V / 220V');
-  const [newModelPower, setNewModelPower] = useState('');
-  const [newModelCons, setNewModelCons] = useState('');
-  const [newModelDims, setNewModelDims] = useState('');
-  const [newModelWeight, setNewModelWeight] = useState('');
-  const [newModelComp, setNewModelComp] = useState('');
-  const [newModelSchematic, setNewModelSchematic] = useState('');
-  const [newModelFaults, setNewModelFaults] = useState('');
-  
-  // Extended fields for phase 4 structured database
-  const [newModelFamily, setNewModelFamily] = useState('');
-  const [newModelRefrigerantGas, setNewModelRefrigerantGas] = useState('');
-  const [newModelGasCharge, setNewModelGasCharge] = useState('');
-  const [newModelCompressorType, setNewModelCompressorType] = useState('');
-  const [newModelMotors, setNewModelMotors] = useState('');
-  const [newModelResistances, setNewModelResistances] = useState('');
-  const [newModelFuses, setNewModelFuses] = useState('');
-  const [newModelSensors, setNewModelSensors] = useState('');
-  const [newModelToolsNeeded, setNewModelToolsNeeded] = useState('');
-
-  // Extended fields for phase 8 structured database
-  const [newModelCommercialName, setNewModelCommercialName] = useState('');
-  const [newModelManufacturerCode, setNewModelManufacturerCode] = useState('');
-  const [newModelCapacity, setNewModelCapacity] = useState('');
-  const [newModelFrequency, setNewModelFrequency] = useState('60 Hz');
-  const [newModelCurrent, setNewModelCurrent] = useState('');
-  const [newModelOilType, setNewModelOilType] = useState('');
-  const [newModelClimaticClass, setNewModelClimaticClass] = useState('');
-  const [newModelDefrostType, setNewModelDefrostType] = useState('');
-  const [newModelApplianceImageUrl, setNewModelApplianceImageUrl] = useState('');
-
-  // Procedimentos Técnicos
-  const [newModelProceduresDisassembly, setNewModelProceduresDisassembly] = useState('');
-  const [newModelProceduresElectrical, setNewModelProceduresElectrical] = useState('');
-  const [newModelProceduresMechanical, setNewModelProceduresMechanical] = useState('');
-  const [newModelProceduresElectronic, setNewModelProceduresElectronic] = useState('');
-  const [newModelProceduresDiagSequence, setNewModelProceduresDiagSequence] = useState('');
-  const [newModelProceduresAdjustments, setNewModelProceduresAdjustments] = useState('');
-  const [newModelProceduresCalibration, setNewModelProceduresCalibration] = useState('');
-  const [newModelProceduresPrecautions, setNewModelProceduresPrecautions] = useState('');
-
-  // Biblioteca Técnica
-  const [newModelManualTechnical, setNewModelManualTechnical] = useState('');
-  const [newModelManualService, setNewModelManualService] = useState('');
-  const [newModelManualExplodedView, setNewModelManualExplodedView] = useState('');
-  const [newModelManualElectricalDiagram, setNewModelManualElectricalDiagram] = useState('');
-  const [newModelTechnicalBulletins, setNewModelTechnicalBulletins] = useState('');
-  const [newModelManufacturerUpdates, setNewModelManufacturerUpdates] = useState('');
-
-  // Lists for dynamic adding
-  const [newModelErrorCodes, setNewModelErrorCodes] = useState<NonNullable<DiagnosisResult['errorCodes']>>([]);
-  const [newModelFrequentFaults, setNewModelFrequentFaults] = useState<NonNullable<DiagnosisResult['frequentFaults']>>([]);
-  const [newModelBoards, setNewModelBoards] = useState<NonNullable<DiagnosisResult['boards']>>([]);
-  const [newModelComponents, setNewModelComponents] = useState<NonNullable<DiagnosisResult['components']>>([]);
-  const [newModelManuals, setNewModelManuals] = useState<NonNullable<DiagnosisResult['manuals']>>([]);
-  const [newModelParts, setNewModelParts] = useState<NonNullable<DiagnosisResult['parts']>>([]);
-
-  // Temp states for list item inputs
-  const [tempErrorCode, setTempErrorCode] = useState('');
-  const [tempErrorName, setTempErrorName] = useState('');
-  const [tempErrorDesc, setTempErrorDesc] = useState('');
-  const [tempErrorCause, setTempErrorCause] = useState('');
-  const [tempErrorTrace, setTempErrorTrace] = useState('');
-
-  const [tempFaultProblem, setTempFaultProblem] = useState('');
-  const [tempFaultSolution, setTempFaultSolution] = useState('');
-  const [tempFaultOccurrences, setTempFaultOccurrences] = useState('Média');
-  const [tempFaultSuccess, setTempFaultSuccess] = useState('95%');
-  const [tempFaultObs, setTempFaultObs] = useState('');
-
-  const [tempBoardCode, setTempBoardCode] = useState('');
-  const [tempBoardName, setTempBoardName] = useState('');
-  const [tempBoardDesc, setTempBoardDesc] = useState('');
-  const [tempBoardFunc, setTempBoardFunc] = useState('');
-  const [tempBoardCompat, setTempBoardCompat] = useState('');
-
-  const [tempCompName, setTempCompName] = useState('');
-  const [tempCompType, setTempCompType] = useState('');
-  const [tempCompDesc, setTempCompDesc] = useState('');
-  const [tempCompFunc, setTempCompFunc] = useState('');
-  const [tempCompEquiv, setTempCompEquiv] = useState('');
-  const [tempCompSub, setTempCompSub] = useState('');
-
-  const [tempManualTitle, setTempManualTitle] = useState('');
-  const [tempManualType, setTempManualType] = useState('Manual Técnico');
-  const [tempManualLink, setTempManualLink] = useState('');
-  const [tempManualDesc, setTempManualDesc] = useState('');
-
-  const [tempPartCode, setTempPartCode] = useState('');
-  const [tempPartDesc, setTempPartDesc] = useState('');
-  const [tempPartApp, setTempPartApp] = useState('');
-  const [tempPartCompat, setTempPartCompat] = useState('');
-  const [tempPartSub, setTempPartSub] = useState('');
-  const [tempPartPrice, setTempPartPrice] = useState('');
 
   useEffect(() => {
     const stored = localStorage.getItem('appliance_expert_offline_cache');
@@ -5070,30 +5302,34 @@ ${checklistItems.map(item => {
   }, []);
 
   const saveToOfflineCache = (newResult: DiagnosisResult) => {
+    const newModelNorm = (newResult.model ?? '').toLowerCase().trim();
+    const newBrandNorm = (newResult.brand ?? '').toLowerCase().trim();
     const exists = offlineManuals.some(
-      m => m.model.toLowerCase().trim() === newResult.model.toLowerCase().trim() && 
-           m.brand.toLowerCase().trim() === newResult.brand.toLowerCase().trim()
+      m => (m.model ?? '').toLowerCase().trim() === newModelNorm && 
+           (m.brand ?? '').toLowerCase().trim() === newBrandNorm
     );
     let updated;
     if (exists) {
       updated = offlineManuals.map(m => 
-        m.model.toLowerCase().trim() === newResult.model.toLowerCase().trim() && 
-        m.brand.toLowerCase().trim() === newResult.brand.toLowerCase().trim()
+        (m.model ?? '').toLowerCase().trim() === newModelNorm && 
+        (m.brand ?? '').toLowerCase().trim() === newBrandNorm
           ? newResult
           : m
       );
     } else {
       updated = [newResult, ...offlineManuals];
-      onShowNotification(`Manual de ${newResult.brand} ${newResult.model} salvo para acesso offline!`, 'success');
+      onShowNotification(`Manual ${newResult.brand ? `de ${newResult.brand}` : ''} ${newResult.model || 'Técnico'} salvo para acesso offline!`, 'success');
     }
     setOfflineManuals(updated);
     localStorage.setItem('appliance_expert_offline_cache', JSON.stringify(updated));
   };
 
   const deleteFromOffline = (manualToDelete: DiagnosisResult) => {
+    const delModelNorm = (manualToDelete.model ?? '').toLowerCase().trim();
+    const delBrandNorm = (manualToDelete.brand ?? '').toLowerCase().trim();
     const updated = offlineManuals.filter(
-      m => !(m.model.toLowerCase().trim() === manualToDelete.model.toLowerCase().trim() && 
-             m.brand.toLowerCase().trim() === manualToDelete.brand.toLowerCase().trim())
+      m => !((m.model ?? '').toLowerCase().trim() === delModelNorm && 
+             (m.brand ?? '').toLowerCase().trim() === delBrandNorm)
     );
     setOfflineManuals(updated);
     localStorage.setItem('appliance_expert_offline_cache', JSON.stringify(updated));
@@ -5102,10 +5338,10 @@ ${checklistItems.map(item => {
 
   const handleEditModel = (model: DiagnosisResult) => {
     setEditingModel(model);
-    setNewModelBrand(model.brand);
-    setNewModelCode(model.model);
-    setNewModelType(model.type);
-    setNewModelDesc(model.description);
+    setNewModelBrand(model.brand || '');
+    setNewModelCode(model.model || '');
+    setNewModelType(model.type || '');
+    setNewModelDesc(model.description || '');
     setNewModelVoltage(model.generalInfo?.voltage || '');
     setNewModelPower(model.generalInfo?.power || '');
     setNewModelCons(model.generalInfo?.consumption || '');
@@ -5477,15 +5713,17 @@ ${checklistItems.map(item => {
 
     let updatedList;
     if (editingModel) {
+      const editModelNorm = (editingModel.model ?? '').toLowerCase().trim();
+      const editBrandNorm = (editingModel.brand ?? '').toLowerCase().trim();
       // Check if it already exists in custom models
       const existsInCustom = customModels.some(
-        m => m.model.toLowerCase().trim() === editingModel.model.toLowerCase().trim() &&
-             m.brand.toLowerCase().trim() === editingModel.brand.toLowerCase().trim()
+        m => (m.model ?? '').toLowerCase().trim() === editModelNorm &&
+             (m.brand ?? '').toLowerCase().trim() === editBrandNorm
       );
       if (existsInCustom) {
         updatedList = customModels.map(m => 
-          m.model.toLowerCase().trim() === editingModel.model.toLowerCase().trim() && 
-          m.brand.toLowerCase().trim() === editingModel.brand.toLowerCase().trim()
+          (m.model ?? '').toLowerCase().trim() === editModelNorm && 
+          (m.brand ?? '').toLowerCase().trim() === editBrandNorm
             ? updatedModel
             : m
         );
@@ -5555,25 +5793,18 @@ ${checklistItems.map(item => {
   };
 
   const handleDeleteCustomModel = (modelToDelete: DiagnosisResult) => {
+    const deleteModelNorm = (modelToDelete.model ?? '').toLowerCase().trim();
+    const deleteBrandNorm = (modelToDelete.brand ?? '').toLowerCase().trim();
     const updated = customModels.filter(
-      m => !(m.model.toLowerCase().trim() === modelToDelete.model.toLowerCase().trim() && 
-             m.brand.toLowerCase().trim() === modelToDelete.brand.toLowerCase().trim())
+      m => !((m.model ?? '').toLowerCase().trim() === deleteModelNorm && 
+             (m.brand ?? '').toLowerCase().trim() === deleteBrandNorm)
     );
     setCustomModels(updated);
     localStorage.setItem('appliance_expert_custom_models', JSON.stringify(updated));
     onShowNotification(`Modelo removido do banco de dados.`, 'success');
   };
 
-  // Live Camera states
-  const [isCameraActive, setIsCameraActive] = useState(false);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
-  const [capturedImage, setCapturedImage] = useState<string | null>(null);
-  const [isScanningProgress, setIsScanningProgress] = useState(false);
-  const [isMirrored, setIsMirrored] = useState(false);
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
 
   // Beep Sound for scan confirmation
   const playConfirmationBeep = () => {
@@ -5683,6 +5914,13 @@ ${checklistItems.map(item => {
 
   const captureSnapshot = async () => {
     if (videoRef.current) {
+      setResult(null);
+      setError(null);
+      setSelectedTechnicalModel(null);
+      
+      setSymptomResult(null);
+      setImportedParts({});
+
       const v = videoRef.current;
       const canvas = document.createElement('canvas');
       canvas.width = v.videoWidth;
@@ -5713,6 +5951,13 @@ ${checklistItems.map(item => {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      setResult(null);
+      setError(null);
+      setSelectedTechnicalModel(null);
+      
+      setSymptomResult(null);
+      setImportedParts({});
+
       const reader = new FileReader();
       reader.onload = async (event) => {
         if (event.target?.result) {
@@ -5759,26 +6004,65 @@ ${checklistItems.map(item => {
       return;
     }
 
-    const cacheKey = `${searchCode.toUpperCase().trim()}_${searchImg ? 'img' : 'no_img'}`;
-    if (diagnosisCache.current[cacheKey]) {
-      setResult(diagnosisCache.current[cacheKey]);
-      playConfirmationBeep();
-      onShowNotification("Resultado carregado do cache inteligente.", "success");
-      return;
+    const tenantId = activeCompanyId || 'default';
+    let imageFingerprint = 'no_img';
+
+    if (searchImg) {
+      imageFingerprint = await VisualAnalysisCacheService.computeImageFingerprint(searchImg);
+    }
+
+    // Strict multi-factor cache lookup (fingerprint, tenant, schemaVersion, structural validity)
+    const cacheLookup = VisualAnalysisCacheService.getCachedResult(tenantId, imageFingerprint, searchCode);
+    if (cacheLookup.hit && cacheLookup.result && VisualAnalysisCacheService.validateCachedVisualResult(cacheLookup.result)) {
+      const normalizedCache = VisualAnalysisCacheService.normalizeVisualDiagnosisResult(
+        cacheLookup.result,
+        'VISUAL_CACHE',
+        imageFingerprint
+      );
+      if (normalizedCache && (imageFingerprint === 'no_img' || normalizedCache._resultMeta?.imageFingerprint === imageFingerprint)) {
+        setResult(normalizedCache);
+        playConfirmationBeep();
+        onShowNotification("Resultado carregado do cache inteligente.", "success");
+        return;
+      }
     }
 
     setIsLoading(true);
 
+    const requestUrl = buildApiUrl('/api/appliance/diagnose');
+    const method = 'POST';
+
     try {
       const context = getAISpecificContext(searchCode);
+
+      // Extract and sanitize image data if provided
+      let rawBase64: string | undefined;
+      let mimeType: string = 'image/jpeg';
+
+      if (searchImg) {
+        if (searchImg.includes(',')) {
+          const parts = searchImg.split(',');
+          rawBase64 = parts[1];
+          const detectedMime = parts[0].match(/data:([^;]+);/)?.[1];
+          if (detectedMime && ['image/jpeg', 'image/png', 'image/webp', 'image/jpg'].includes(detectedMime.toLowerCase())) {
+            mimeType = detectedMime.toLowerCase() === 'image/jpg' ? 'image/jpeg' : detectedMime.toLowerCase();
+          }
+        } else {
+          rawBase64 = searchImg;
+        }
+      }
+
       // Always attempt dynamic diagnose via AI API first
-      const response = await fetch('/api/appliance/diagnose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch(requestUrl, {
+        method,
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
         body: JSON.stringify({
           modelCode: searchCode,
-          imageBase64: searchImg ? searchImg.split(',')[1] : undefined,
-          mimeType: searchImg ? (searchImg.match(/data:([^;]+);/)?.[1] || 'image/jpeg') : undefined,
+          imageBase64: rawBase64,
+          mimeType: rawBase64 ? mimeType : undefined,
           companyHistory: context.companyHistory,
           similarCases: context.similarCases,
           rules: technicalRules,
@@ -5787,48 +6071,109 @@ ${checklistItems.map(item => {
         }),
       });
 
-      if (!response.ok) {
-        const dataErr = await response.json();
-        throw new Error(dataErr.error || 'Erro ao processar o diagnóstico.');
+      const status = response.status;
+      const contentType = response.headers.get('content-type') || '';
+      const rawText = await response.text();
+
+      // Runtime diagnostic logging as specified in contract
+      console.log(`[VISUAL ANALYSIS]
+requestUrl: ${requestUrl}
+method: ${method}
+status: ${status}
+contentType: ${contentType}
+responsePreview: ${rawText.slice(0, 300)}`);
+
+      // Verify that response is valid JSON before parsing
+      if (!contentType.toLowerCase().includes('application/json')) {
+        console.error(`[VISUAL ANALYSIS] Resposta não-JSON recebida (${status}, ${contentType}):`, rawText.slice(0, 300));
+        throw new Error("Não foi possível analisar a imagem. Verifique a conexão e tente novamente.");
       }
 
-      const parsed = await response.json();
+      let parsed: any;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch (parseErr) {
+        console.error('[VISUAL ANALYSIS] Falha ao decodificar JSON:', parseErr, rawText.slice(0, 300));
+        throw new Error("Não foi possível analisar a imagem. Verifique a conexão e tente novamente.");
+      }
+
+      if (!response.ok) {
+        throw new Error(parsed?.error || "Não foi possível analisar a imagem. Verifique a conexão e tente novamente.");
+      }
+
       if (parsed && !parsed.applianceImageUrl) {
         parsed.applianceImageUrl = getApplianceDefaultImage(parsed.type, parsed.model);
       }
-      
-      // Save to smart cache
-      diagnosisCache.current[cacheKey] = parsed;
 
-      setResult(parsed);
-      saveToOfflineCache(parsed);
+      const normalizedApi = VisualAnalysisCacheService.normalizeVisualDiagnosisResult(
+        parsed,
+        'API',
+        imageFingerprint
+      );
+
+      if (!normalizedApi) {
+        throw new Error("Não foi possível processar o formato da resposta visual.");
+      }
+
+      // Mandatory image fingerprint validation
+      if (imageFingerprint !== 'no_img' && normalizedApi._resultMeta?.imageFingerprint !== imageFingerprint) {
+        throw new Error("Divergência na identificação da imagem (fingerprint mismatch).");
+      }
+      
+      // Save to smart cache strictly with image fingerprint and tenant isolation
+      if (VisualAnalysisCacheService.validateCachedVisualResult(normalizedApi)) {
+        VisualAnalysisCacheService.setCachedResult(tenantId, imageFingerprint, normalizedApi, searchCode);
+      }
+
+      setResult(normalizedApi);
+      if (normalizedApi.model && normalizedApi.model !== 'NOT_CONFIRMED' && normalizedApi.model !== 'UNKNOWN' && normalizedApi.identificationStatus === 'CONFIRMED') {
+        saveToOfflineCache(normalizedApi);
+      }
       playConfirmationBeep();
     } catch (err: any) {
-      console.warn("Erro ao contactar API dinâmica, tentando local database offline...", err);
+      console.warn("Erro ao contactar API de diagnóstico, tentando local database offline...", err);
+      
       // Fallback matching from local database or offline cache
-      if (searchCode) {
+      if (searchCode && searchCode !== "Etiqueta Escaneada") {
         const queryClean = searchCode.toUpperCase().trim();
         const allAvailableModels = [...RECOMMENDED_OFFICIAL_MODELS, ...customModels, ...offlineManuals];
         
         // Match exact or contains
         let foundMatch = allAvailableModels.find(
-          m => m.model.toUpperCase().trim() === queryClean
+          m => (m.model || '').toUpperCase().trim() === queryClean
         );
         
         if (!foundMatch) {
           foundMatch = allAvailableModels.find(
-            m => m.model.toUpperCase().includes(queryClean) || queryClean.includes(m.model.toUpperCase())
+            m => {
+              const mm = (m.model || '').toUpperCase();
+              return mm.includes(queryClean) || (queryClean.length > 0 && queryClean.includes(mm));
+            }
           );
         }
         
         if (foundMatch) {
-          setResult(foundMatch);
-          onShowNotification(`Modo Offline: Modelo de ${foundMatch.brand} ${foundMatch.model} localizado no Banco de Dados!`, 'success');
-          playConfirmationBeep();
-          return;
+          const normalizedOffline = VisualAnalysisCacheService.normalizeVisualDiagnosisResult(
+            foundMatch,
+            'OFFLINE_CACHE',
+            imageFingerprint
+          );
+          if (normalizedOffline) {
+            setResult(normalizedOffline);
+            onShowNotification(`Modo Offline: Modelo de ${foundMatch.brand} ${foundMatch.model} localizado no Banco de Dados!`, 'success');
+            playConfirmationBeep();
+            return;
+          }
         }
       }
-      setError(err.message || "Erro de conexão ao servidor. Verifique se o servidor está rodando.");
+
+      // Safe user-friendly error message preventing raw HTML or Unexpected token '<'
+      const rawMsg = err?.message || '';
+      const safeError = rawMsg && !rawMsg.includes('<') && !rawMsg.includes('Unexpected token')
+        ? rawMsg
+        : "Não foi possível analisar a imagem. Verifique a conexão e tente novamente.";
+
+      setError(safeError);
     } finally {
       setIsLoading(false);
     }
@@ -5854,11 +6199,16 @@ ${checklistItems.map(item => {
     setSymptomResult(null);
     setIsSymptomLoading(true);
 
+    const requestUrl = buildApiUrl('/api/appliance/diagnose-symptom');
+
     try {
-      const context = getAISpecificContext(result.model, symptomInput);
-      const resSympt = await fetch('/api/appliance/diagnose-symptom', {
+      const context = getAISpecificContext(result.model || '', symptomInput);
+      const resSympt = await fetch(requestUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
         body: JSON.stringify({
           brand: result.brand,
           model: result.model,
@@ -5872,16 +6222,33 @@ ${checklistItems.map(item => {
         })
       });
 
-      if (!resSympt.ok) {
-        const errData = await resSympt.json();
-        throw new Error(errData.error || 'Falha ao processar o autodiagnóstico.');
+      const contentType = resSympt.headers.get('content-type') || '';
+      const rawText = await resSympt.text();
+
+      if (!contentType.toLowerCase().includes('application/json')) {
+        console.error(`[Symptom Diagnose] Resposta não-JSON (${resSympt.status}, ${contentType}):`, rawText.slice(0, 200));
+        throw new Error('Não foi possível processar o autodiagnóstico de sintoma no momento.');
       }
 
-      const symptomData = await resSympt.json();
+      let symptomData: any;
+      try {
+        symptomData = JSON.parse(rawText);
+      } catch (parseErr) {
+        throw new Error('Não foi possível processar o autodiagnóstico de sintoma no momento.');
+      }
+
+      if (!resSympt.ok) {
+        throw new Error(symptomData?.error || 'Falha ao processar o autodiagnóstico.');
+      }
+
       setSymptomResult(symptomData);
       playConfirmationBeep();
     } catch (err: any) {
-      setSymptomError(err.message || "Não foi possível carregar o autodiagnóstico de sintoma no momento.");
+      const rawMsg = err?.message || '';
+      const safeError = rawMsg && !rawMsg.includes('<') && !rawMsg.includes('Unexpected token')
+        ? rawMsg
+        : "Não foi possível carregar o autodiagnóstico de sintoma no momento.";
+      setSymptomError(safeError);
     } finally {
       setIsSymptomLoading(false);
     }
@@ -5890,7 +6257,10 @@ ${checklistItems.map(item => {
   // Cross reference searched model with local active receipts/visits
   const getLocalRepairHistory = () => {
     if (!result) return { repairs: [], visits: [], avgCharged: 0, count: 0 };
-    const query = result.model.toLowerCase().trim();
+    const query = (result.model ?? '').toLowerCase().trim();
+    if (!query) {
+      return { repairs: [], visits: [], avgCharged: 0, count: 0 };
+    }
 
     // Matching local budgets/receipts where equipment name contains the searched model
     const matchedReceipts = receipts.filter(r => 
@@ -5919,8 +6289,8 @@ ${checklistItems.map(item => {
   const localHistory = getLocalRepairHistory();
 
   // Helper to map appliance type to general spare part categories
-  const getMappedCategory = (type: string): SparePartCategory => {
-    const t = type.toLowerCase();
+  const getMappedCategory = (type?: string | null): SparePartCategory => {
+    const t = (type ?? '').toLowerCase();
     if (t.includes('lavadora') || t.includes('lava') || t.includes('secadora') || t.includes('máquina')) return 'washer';
     if (t.includes('geladeira') || t.includes('refrigerador') || t.includes('freezer')) return 'refrigerator';
     if (t.includes('ar condicionado') || t.includes('split') || t.includes('climatizador')) return 'air_conditioning';
@@ -5950,10 +6320,10 @@ ${checklistItems.map(item => {
     }
 
     onAddSparePart({
-      name: `${part.description || part.partName || 'Peça de Reposição'} - ${result.brand} ${result.model}`,
+      name: `${part.description || part.partName || 'Peça de Reposição'} - ${result.brand || ''} ${result.model || ''}`.trim(),
       category: getMappedCategory(result.type),
       marketPrice: numericPrice,
-      brand: result.brand,
+      brand: result.brand || 'Não informado',
       code: part.code || part.originalCode || 'S/C',
       description: `Peça de reposição compatível de alta qualidade identificada pelo Especialista IA.`,
       stock: 0
@@ -5966,12 +6336,13 @@ ${checklistItems.map(item => {
   // Compute filtered models for the white line database tab
   const allModels = [...RECOMMENDED_OFFICIAL_MODELS, ...customModels];
   const filteredModels = allModels.filter(m => {
-    const matchSearch = m.brand.toLowerCase().includes(dbSearchQuery.toLowerCase()) ||
-                        m.model.toLowerCase().includes(dbSearchQuery.toLowerCase()) ||
-                        m.type.toLowerCase().includes(dbSearchQuery.toLowerCase()) ||
-                        m.description.toLowerCase().includes(dbSearchQuery.toLowerCase());
+    const q = (dbSearchQuery || '').toLowerCase();
+    const matchSearch = (m.brand || '').toLowerCase().includes(q) ||
+                        (m.model || '').toLowerCase().includes(q) ||
+                        (m.type || '').toLowerCase().includes(q) ||
+                        (m.description || '').toLowerCase().includes(q);
     
-    const typeClean = m.type.toLowerCase();
+    const typeClean = (m.type || '').toLowerCase();
     const matchType = dbTypeFilter === 'Todos' || 
                       (dbTypeFilter === 'Refrigerador' && (typeClean.includes('refrigerador') || typeClean.includes('freezer') || typeClean.includes('geladeira'))) ||
                       (dbTypeFilter === 'Lavadora' && typeClean.includes('lavadora')) ||
@@ -6613,7 +6984,7 @@ ${checklistItems.map(item => {
     setSelectedCentralModel(updatedSelected);
 
     // Update in techDb.models
-    const targetModelInDb = techDb.models.find(m => m.model.toLowerCase() === modelCode.toLowerCase() && m.brand.toLowerCase() === brand.toLowerCase());
+    const targetModelInDb = techDb.models.find(m => (m.model ?? '').toLowerCase() === (modelCode ?? '').toLowerCase() && (m.brand ?? '').toLowerCase() === (brand ?? '').toLowerCase());
     if (targetModelInDb) {
       const updatedModels = techDb.models.map(m => {
         if (m.id === targetModelInDb.id) {
@@ -6644,10 +7015,10 @@ ${checklistItems.map(item => {
     }
 
     // Update in customModels
-    const targetCustomModel = customModels.find(m => m.model.toLowerCase() === modelCode.toLowerCase() && m.brand.toLowerCase() === brand.toLowerCase());
+    const targetCustomModel = customModels.find(m => (m.model ?? '').toLowerCase() === (modelCode ?? '').toLowerCase() && (m.brand ?? '').toLowerCase() === (brand ?? '').toLowerCase());
     if (targetCustomModel) {
       const updatedCustom = customModels.map(m => {
-        if (m.model.toLowerCase() === modelCode.toLowerCase() && m.brand.toLowerCase() === brand.toLowerCase()) {
+        if ((m.model ?? '').toLowerCase() === (modelCode ?? '').toLowerCase() && (m.brand ?? '').toLowerCase() === (brand ?? '').toLowerCase()) {
           return {
             ...m,
             ...mergedFields
@@ -6675,21 +7046,22 @@ ${checklistItems.map(item => {
             <Sparkles className="w-5 h-5 text-white" />
           </div>
           <div>
-            <h3 className="font-black text-xs uppercase tracking-wider text-white">Centro Técnico</h3>
-            <p className="text-[9px] text-indigo-400 uppercase font-black tracking-widest mt-0.5">INTELIGENTE v6.0</p>
+            <h3 className="font-black text-xs uppercase tracking-wider text-white">IA Especialista</h3>
+            <p className="text-[9px] text-indigo-400 uppercase font-black tracking-widest mt-0.5">NexusTech OS v6.0</p>
           </div>
         </div>
 
         {/* Links de Navegação */}
         <nav className="flex flex-row lg:flex-col overflow-x-auto lg:overflow-visible gap-1.5 pb-2 lg:pb-0 scrollbar-none">
           {[
+            { id: 'universal', label: 'Consulta & Diagnóstico', icon: Sparkles },
+            { id: 'history', label: 'Histórico', icon: History },
+            { id: 'quality', label: 'Qualidade & Garantia', icon: ShieldCheck },
             { id: 'dashboard', label: 'Dashboard Técnico', icon: LayoutDashboard },
             { id: 'central_tecnica', label: 'Central Técnica', icon: Cpu },
-            { id: 'universal', label: 'Busca Inteligente', icon: Search },
             { id: 'real_cases', label: 'Casos Reais', icon: CheckCircle },
             { id: 'library', label: 'Biblioteca Técnica', icon: BookOpen },
             { id: 'compare', label: 'Comparador', icon: GitCompare },
-            { id: 'symptom_diag', label: 'Guia de Sintomas', icon: Sparkles },
             { id: 'database', label: 'Banco de Modelos', icon: Database },
           ].map((tab) => {
             const IconComponent = tab.icon;
@@ -6737,26 +7109,532 @@ ${checklistItems.map(item => {
       {/* Conteúdo Principal (Scrollable) */}
       <div className="flex-1 p-4 lg:p-8 space-y-8 max-w-6xl overflow-x-hidden pb-32">
       
-        {/* Premium Apple-Vercel Header Panel */}
-        <div className="bg-gradient-to-br from-zinc-900 to-black rounded-3xl p-8 border border-zinc-800 text-white relative overflow-hidden shadow-2xl">
-          <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
-            <Cpu className="w-48 h-48 text-indigo-400" />
-          </div>
-          <div className="flex items-center space-x-4 mb-3">
-            <div className="bg-indigo-600/25 border border-indigo-500/30 p-3 rounded-2xl shadow-inner">
-              <Sparkles className="w-6 h-6 text-indigo-400 animate-pulse" />
+        {/* CENTRO DE CONHECIMENTO NEXUSTECH - HEADER & BUSCA UNIFICADA */}
+        <div className="bg-gradient-to-br from-indigo-950/90 via-zinc-900 to-black rounded-3xl p-6 lg:p-8 border border-indigo-500/40 text-white relative overflow-hidden shadow-2xl space-y-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-zinc-800/80 pb-6">
+            <div className="flex items-center space-x-4">
+              <div className="bg-indigo-600 border border-indigo-400/40 p-3.5 rounded-2xl shadow-xl shadow-indigo-600/30 shrink-0">
+                <Sparkles className="w-7 h-7 text-white animate-pulse" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="text-[10px] bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 font-black uppercase px-2.5 py-0.5 rounded-full tracking-widest">
+                    CENTRO ÚNICO DE CONHECIMENTO
+                  </span>
+                  <span className="text-[10px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-extrabold uppercase px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                    <Check className="w-3 h-3" /> RAG Híbrido, OCR & Knowledge Graph
+                  </span>
+                </div>
+                <h2 className="text-2xl font-black tracking-tight text-white">
+                  IA Especialista
+                </h2>
+                <p className="text-sm font-bold text-indigo-300 mt-0.5">
+                  Especialista Técnico Inteligente
+                </p>
+                <p className="text-xs text-zinc-300 mt-1 font-medium italic">
+                  "Descreva o sintoma, modelo, placa eletrônica ou código de erro para diagnóstico técnico fundamentado."
+                </p>
+              </div>
             </div>
-            <div>
-              <span className="text-[10px] bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 font-extrabold uppercase px-3 py-1 rounded-full tracking-widest">
-                SISTEMA DE IA ESPECIALISTA
+          </div>
+
+          {/* Campo de Pesquisa Principal */}
+          <div className="space-y-3">
+            <form onSubmit={handleCentroConhecimentoSearchSubmit} className="relative">
+              <input
+                type="text"
+                placeholder="Descreva o problema ou faça uma pergunta técnica (Ex.: Brastemp BRM44 erro E1 no painel ou compressor não parte)"
+                value={centroConhecimentoQuery}
+                onChange={(e) => setCentroConhecimentoQuery(e.target.value)}
+                className="w-full bg-zinc-950/90 border-2 border-indigo-500/40 focus:border-indigo-400 rounded-2xl pl-12 pr-32 py-4 text-sm font-bold text-white placeholder:text-zinc-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/20 shadow-inner transition-all"
+              />
+              <Search className="w-5 h-5 text-indigo-400 absolute left-4 top-1/2 -translate-y-1/2" />
+              
+              <button
+                type="submit"
+                disabled={isCentroSearchLoading}
+                className="absolute right-2 top-1/2 -translate-y-1/2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-black px-5 py-2.5 rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition-all cursor-pointer"
+              >
+                {isCentroSearchLoading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Consultando...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Pesquisar</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="text-[11px] text-zinc-400 flex flex-wrap gap-1.5 items-center">
+              <span className="font-bold text-zinc-300">Aceita:</span>
+              <span className="text-zinc-400">sintoma • código de erro • fabricante • modelo • componente • placa • sensor • compressor • gás • procedimento • medição • documento • foto • manutenção</span>
+            </div>
+          </div>
+
+          {/* BOTÕES RÁPIDOS / ATALHOS */}
+          <div className="space-y-2 pt-3 border-t border-zinc-800/80">
+            <span className="text-[10px] font-black uppercase text-zinc-400 tracking-wider block">Ações Rápidas do Especialista:</span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleShortcutClick('Diagnosticar Equipamento')}
+                className="px-3.5 py-2 bg-zinc-800/80 hover:bg-indigo-600/30 text-zinc-200 hover:text-indigo-300 border border-zinc-700/80 hover:border-indigo-500/50 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Wrench className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Diagnosticar Equipamento</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleShortcutClick('Consultar Código de Erro')}
+                className="px-3.5 py-2 bg-zinc-800/80 hover:bg-rose-600/30 text-zinc-200 hover:text-rose-300 border border-zinc-700/80 hover:border-rose-500/50 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
+                <span>Consultar Código de Erro</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleShortcutClick('Interpretar Foto')}
+                className="px-3.5 py-2 bg-zinc-800/80 hover:bg-amber-600/30 text-zinc-200 hover:text-amber-300 border border-zinc-700/80 hover:border-amber-500/50 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Camera className="w-3.5 h-3.5 text-amber-400" />
+                <span>Interpretar Foto</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleShortcutClick('Consultar Componente')}
+                className="px-3.5 py-2 bg-zinc-800/80 hover:bg-sky-600/30 text-zinc-200 hover:text-sky-300 border border-zinc-700/80 hover:border-sky-500/50 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Cpu className="w-3.5 h-3.5 text-sky-400" />
+                <span>Consultar Componente</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleShortcutClick('Nova Consulta')}
+                className="px-3.5 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Nova Consulta</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleShortcutClick('Continuar Atendimento')}
+                className="px-3.5 py-2 bg-zinc-800/80 hover:bg-emerald-600/30 text-zinc-200 hover:text-emerald-300 border border-zinc-700/80 hover:border-emerald-500/50 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Continuar Atendimento</span>
+              </button>
+            </div>
+          </div>
+
+          {/* AUTOMATIC 6-BASE CONSULTATION BADGES */}
+          <div className="p-3.5 bg-zinc-950/80 rounded-2xl border border-zinc-800 text-xs space-y-2">
+            <div className="flex items-center justify-between text-[10px] font-black uppercase text-zinc-400 tracking-wider">
+              <span>PESQUISA AUTOMÁTICA UNIFICADA (SEM SELEÇÃO MANUAL)</span>
+              <span className="text-emerald-400 font-extrabold flex items-center gap-1">
+                <Check className="w-3 h-3" /> 100% Automático
               </span>
-              <h2 className="text-2xl font-black tracking-tight mt-1 text-white">Especialista em Linha Branca</h2>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              <div className="p-2 bg-zinc-900 rounded-xl border border-zinc-800 text-[11px] font-extrabold text-emerald-300 flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span className="truncate">1. Base Oficial NexusTech</span>
+              </div>
+
+              <div className="p-2 bg-zinc-900 rounded-xl border border-zinc-800 text-[11px] font-extrabold text-sky-300 flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span className="truncate">2. Meu Acervo (Tenant)</span>
+              </div>
+
+              <div className="p-2 bg-zinc-900 rounded-xl border border-zinc-800 text-[11px] font-extrabold text-amber-300 flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="truncate">3. Base de Casos Reais</span>
+              </div>
+
+              <div className="p-2 bg-zinc-900 rounded-xl border border-zinc-800 text-[11px] font-extrabold text-purple-300 flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                <span className="truncate">4. Memória Técnica</span>
+              </div>
+
+              <div className="p-2 bg-zinc-900 rounded-xl border border-zinc-800 text-[11px] font-extrabold text-pink-300 flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                <span className="truncate">5. Inteligência Visual</span>
+              </div>
+
+              <div className="p-2 bg-zinc-900 rounded-xl border border-zinc-800 text-[11px] font-extrabold text-indigo-300 flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="truncate">6. Documentos do Acervo</span>
+              </div>
             </div>
           </div>
-          <p className="text-sm text-zinc-400 max-w-3xl leading-relaxed">
-            O centro avançado de informações técnicas. Consulte esquemas de ligação, pinagens de placas, componentes de refrigeração e mecânicos de reposição, códigos de erro oficiais e vídeos práticos de reparo em segundos.
-          </p>
         </div>
+
+        {/* 9-SECTION STRUCTURED RESPONSE DISPLAY */}
+        {centroConhecimentoResult && (
+          <div className="bg-zinc-900 border-2 border-indigo-500/40 rounded-3xl p-6 lg:p-8 shadow-2xl space-y-6 animate-in fade-in duration-300">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+              <div className="flex items-center space-x-3">
+                <div className={`p-2.5 rounded-xl text-white shadow-md shrink-0 ${
+                  centroConhecimentoResult.intent === 'PART_COMPATIBILITY' 
+                    ? 'bg-amber-600 shadow-amber-600/30' 
+                    : 'bg-indigo-600 shadow-indigo-600/30'
+                }`}>
+                  {centroConhecimentoResult.intent === 'PART_COMPATIBILITY' ? <GitCompare className="w-5 h-5" /> : <Sparkles className="w-5 h-5" />}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-black uppercase text-indigo-400 tracking-wider block">
+                      PARECER TÉCNICO • CENTRO ÚNICO DE CONHECIMENTO (FASE 1.5)
+                    </span>
+                    {centroConhecimentoResult.intent === 'PART_COMPATIBILITY' && (
+                      <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                        Compatibilidade de Peças
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-base font-black text-white">
+                    {centroConhecimentoResult.intent === 'PART_COMPATIBILITY' 
+                      ? 'Laudo de Intercambialidade e Compatibilidade Elétrica' 
+                      : 'Diagnóstico Estruturado (Análise das 6 Bases)'}
+                  </h3>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-mono font-extrabold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  {centroConhecimentoResult.grauDeConfianca}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCentroConhecimentoResult(null);
+                    setCentroConhecimentoQuery('');
+                  }}
+                  className="px-3 py-1 text-xs font-bold rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition-colors"
+                >
+                  Nova Consulta
+                </button>
+              </div>
+            </div>
+
+            {/* Entity Recognition Banner if cross-manufacturer or multi-entity */}
+            {centroConhecimentoResult.queryUnderstanding?.entities && centroConhecimentoResult.queryUnderstanding.entities.length > 0 && (
+              <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                    <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+                    Entidades e Modelos Validados pelo Motor de Raciocínio
+                  </span>
+                  {centroConhecimentoResult.queryUnderstanding.hasCrossManufacturerConflict && (
+                    <span className="text-[10px] font-extrabold text-rose-400 bg-rose-500/10 px-2.5 py-0.5 rounded-full border border-rose-500/20 flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" />
+                      Fabricantes Distintos / Concorrentes
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {centroConhecimentoResult.queryUnderstanding.entities.map((ent: any, idx: number) => (
+                    <div key={idx} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700/60 text-xs font-mono">
+                      <span className="text-zinc-400 font-bold">{ent.brand}:</span>
+                      <span className="text-white font-extrabold">{ent.modelCode || ent.rawText}</span>
+                      <span className="text-[10px] text-zinc-500">({ent.category})</span>
+                    </div>
+                  ))}
+                  {centroConhecimentoResult.queryUnderstanding.targetComponent && (
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-xs font-mono">
+                      <span className="text-indigo-400 font-bold">Componente Alvo:</span>
+                      <span className="text-indigo-200 font-extrabold">{centroConhecimentoResult.queryUnderstanding.targetComponent}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* FASE 2: Evidence Gate & Confirmation Status Banner */}
+            {(centroConhecimentoResult.evidenceStatus || centroConhecimentoResult.evidenceDecision || centroConhecimentoResult.externalSearchTriggered) && (
+              <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                      <Shield className="w-3.5 h-3.5 text-indigo-400" />
+                      Auditoria de Evidência & Grounding (Fase 2)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {centroConhecimentoResult.externalSearchTriggered && (
+                      <span className="text-[10px] font-extrabold text-indigo-400 bg-indigo-500/10 px-2.5 py-0.5 rounded-full border border-indigo-500/20 flex items-center gap-1">
+                        <Globe className="w-3 h-3" />
+                        Grounding Externo Acionado
+                      </span>
+                    )}
+                    <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                      centroConhecimentoResult.evidenceStatus === 'CONFIRMED'
+                        ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+                        : centroConhecimentoResult.evidenceStatus === 'PARCIALMENTE CONFIRMADO'
+                          ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
+                          : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                    }`}>
+                      {centroConhecimentoResult.evidenceStatus === 'CONFIRMED' ? '✓ Evidência Confirmada' :
+                       centroConhecimentoResult.evidenceStatus === 'PARCIALMENTE CONFIRMADO' ? '⚠️ Parcialmente Confirmado' :
+                       '✗ Especificação Não Confirmada'}
+                    </span>
+                  </div>
+                </div>
+
+                {centroConhecimentoResult.evidenceDecision && (
+                  <p className="text-xs text-zinc-400 leading-relaxed font-mono">
+                    <span className="text-zinc-500 font-bold">Evidence Gate:</span> {centroConhecimentoResult.evidenceDecision.reason}
+                  </p>
+                )}
+
+                {centroConhecimentoResult.externalSearchNotice && (
+                  <p className="text-xs text-indigo-300/90 leading-relaxed bg-indigo-950/20 p-2.5 rounded-xl border border-indigo-500/20 font-mono text-[11px]">
+                    ℹ️ {centroConhecimentoResult.externalSearchNotice}
+                  </p>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              {/* Col 1 & 2: Main Content */}
+              <div className="lg:col-span-2 space-y-6">
+                
+                {/* 1. Laudo Técnico Completo / Resumo */}
+                <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3">
+                  <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+                    <FileText className="w-4 h-4" />
+                    <span>1. Parecer Técnico da Engenharia</span>
+                  </div>
+                  
+                  <div className="prose prose-invert max-w-none text-xs text-zinc-300 leading-relaxed">
+                    <ReactMarkdown>
+                      {centroConhecimentoResult.technicalAnswer || centroConhecimentoResult.resumoTecnico}
+                    </ReactMarkdown>
+                  </div>
+                </div>
+
+                {/* 2. Hipóteses & 3. Probabilidades (Apenas se for Diagnóstico de Falha com hipóteses reais) */}
+                {centroConhecimentoResult.hipoteses && centroConhecimentoResult.hipoteses.length > 0 && (
+                  <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+                        <Zap className="w-4 h-4" />
+                        <span>2. Hipóteses Técnicas & Probabilidades</span>
+                      </div>
+                      {centroConhecimentoResult.probabilidadesResumo && (
+                        <span className="text-[10px] text-zinc-400 font-mono">
+                          {centroConhecimentoResult.probabilidadesResumo}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="space-y-3">
+                      {centroConhecimentoResult.hipoteses.map((hip, idx) => (
+                        <div key={idx} className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-black text-white">{idx + 1}. {hip.title}</span>
+                            <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                              hip.probability === 'Alta' ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' :
+                              hip.probability === 'Média' ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20' :
+                              'bg-zinc-800 text-zinc-400'
+                            }`}>
+                              Probabilidade: {hip.probability}
+                            </span>
+                          </div>
+                          <p className="text-xs text-zinc-400 leading-relaxed">{hip.description}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 6. Testes Recomendados (Apenas se houver testes reais configurados) */}
+                {centroConhecimentoResult.testesRecomendados && centroConhecimentoResult.testesRecomendados.length > 0 && (
+                  <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3">
+                    <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+                      <Wrench className="w-4 h-4" />
+                      <span>Roteiro de Medição e Testes de Campo</span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {centroConhecimentoResult.testesRecomendados.map((t, idx) => (
+                        <div key={idx} className="p-3.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs space-y-1">
+                          <div className="flex items-center justify-between font-bold text-zinc-200 flex-wrap gap-1">
+                            <span className="text-indigo-300">{t.step}: {t.tool}</span>
+                            <span className="font-mono text-[10px] text-emerald-400 bg-zinc-950 px-2 py-0.5 rounded border border-zinc-800">
+                              Esperado: {t.expectedValue}
+                            </span>
+                          </div>
+                          <p className="text-zinc-400 text-[11px] leading-relaxed">{t.action}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 7. Próxima Ação & 8. Conclusão */}
+                {(centroConhecimentoResult.proximaAcao || centroConhecimentoResult.conclusao) && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {centroConhecimentoResult.proximaAcao && (
+                      <div className="p-4 rounded-2xl bg-indigo-950/30 border border-indigo-500/20 space-y-1.5">
+                        <span className="text-[10px] font-black uppercase text-indigo-400 tracking-wider block">Diretriz Técnica / Próxima Ação</span>
+                        <p className="text-xs font-bold text-indigo-200 leading-relaxed">
+                          {centroConhecimentoResult.proximaAcao}
+                        </p>
+                      </div>
+                    )}
+
+                    {centroConhecimentoResult.conclusao && (
+                      <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/20 space-y-1.5">
+                        <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider block">Síntese / Conclusão</span>
+                        <p className="text-xs font-bold text-emerald-200 leading-relaxed">
+                          {centroConhecimentoResult.conclusao}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              </div>
+
+              {/* Col 3: References & Bases Matched */}
+              <div className="space-y-6">
+                
+                {/* 4. Documentação Oficial */}
+                <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3">
+                  <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+                    <BookOpen className="w-4 h-4" />
+                    <span>Documentação e Manuais Oficiais</span>
+                  </div>
+
+                  {centroConhecimentoResult.documentacaoOficial && centroConhecimentoResult.documentacaoOficial.length > 0 ? (
+                    <div className="space-y-2">
+                      {centroConhecimentoResult.documentacaoOficial.map((doc, idx) => (
+                        <div key={idx} className="p-3 bg-zinc-900 rounded-xl border border-zinc-800 text-xs space-y-1">
+                          <span className="font-extrabold text-zinc-200 block truncate">{doc.title}</span>
+                          <div className="flex items-center justify-between text-[10px] text-zinc-500 font-mono">
+                            <span>{doc.type}</span>
+                            {doc.code && <span>{doc.code}</span>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-zinc-500 italic">
+                      Nenhum manual de serviço específico citado diretamente nesta consulta.
+                    </p>
+                  )}
+                </div>
+
+                {/* 5. Casos Reais */}
+                <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3">
+                  <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+                    <CheckCircle className="w-4 h-4" />
+                    <span>Casos Reais de Bancada / Oficina</span>
+                  </div>
+
+                  {centroConhecimentoResult.casosReais && centroConhecimentoResult.casosReais.length > 0 ? (
+                    <div className="space-y-2">
+                      {centroConhecimentoResult.casosReais.map((c, idx) => (
+                        <div key={idx} className="p-3 bg-zinc-900 rounded-xl border border-zinc-800 text-xs space-y-1">
+                          <div className="flex justify-between items-center text-[10px] font-mono text-indigo-400 font-bold">
+                            <span>{c.model}</span>
+                            <span className="text-emerald-400">{c.rate}</span>
+                          </div>
+                          <p className="text-[11px] text-zinc-300 font-semibold">{c.defect}</p>
+                          <p className="text-[10px] text-zinc-400">{c.solution}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-zinc-500 italic">
+                      Nenhum caso correlacionado idêntico necessário para fundamentar este parecer.
+                    </p>
+                  )}
+                </div>
+
+                {/* FASE 2: Fontes Externas Homologadas (Grounding Web Controlado) */}
+                {centroConhecimentoResult.externalSourcesValidated && centroConhecimentoResult.externalSourcesValidated.length > 0 && (
+                  <div className="p-5 rounded-2xl bg-zinc-950/80 border border-zinc-800 space-y-3">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+                        <Globe className="w-4 h-4" />
+                        <span>Fontes Externas Validadas</span>
+                      </div>
+                      <span className="text-[10px] text-zinc-500 font-mono">Fase 2 Grounding</span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {centroConhecimentoResult.externalSourcesValidated.map((source, idx) => (
+                        <div key={idx} className="p-3 bg-zinc-900 rounded-xl border border-zinc-800 text-xs space-y-1.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono text-[10px] text-indigo-300 font-bold truncate">{source.domain}</span>
+                            <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded ${
+                              source.entityMatch === 'EXACT_MODEL' || source.entityMatch === 'EXACT_PART_NUMBER' ? 'bg-emerald-500/20 text-emerald-300' :
+                              source.entityMatch === 'RELATED_FAMILY' ? 'bg-amber-500/20 text-amber-300' :
+                              'bg-zinc-800 text-zinc-400'
+                            }`}>
+                              {source.entityMatch === 'EXACT_MODEL' ? 'Modelo Exato' :
+                               source.entityMatch === 'EXACT_PART_NUMBER' ? 'Part Number Exato' :
+                               source.entityMatch === 'RELATED_FAMILY' ? 'Mesma Família' : 'Geral'}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-zinc-200 line-clamp-2">{source.title}</p>
+                          {source.extractedSnippet && (
+                            <p className="text-[11px] text-zinc-400 line-clamp-2 italic">{source.extractedSnippet}</p>
+                          )}
+                          {source.url && (
+                            <a
+                              href={source.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[10px] text-indigo-400 hover:text-indigo-300 hover:underline pt-0.5"
+                            >
+                              <span>Acessar fonte original</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* 9. Grau de Confiança & 6 Bases Executadas */}
+                <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-900/40 to-zinc-950 border border-indigo-500/20 space-y-3">
+                  <div className="flex items-center gap-2 text-indigo-400 font-black text-xs uppercase tracking-wider">
+                    <ShieldAlert className="w-4 h-4" />
+                    <span>Grau de Confiança & Auditoria</span>
+                  </div>
+
+                  <div className="text-center py-2 bg-zinc-950 rounded-xl border border-zinc-800">
+                    <span className="text-sm font-black text-emerald-400 block">{centroConhecimentoResult.grauDeConfianca}</span>
+                    <span className="text-[9px] text-zinc-500 uppercase font-bold tracking-widest">VALIDAÇÃO PERICIAL CONCLUÍDA</span>
+                  </div>
+
+                  <div className="space-y-1 text-[10px] text-zinc-400 font-medium">
+                    <span className="block font-bold text-zinc-300 mb-1">Bases Auditadas:</span>
+                    {centroConhecimentoResult.sourcesSearched.map((src, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5 text-zinc-400">
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        <span>{src}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* OS Integration Panel */}
         <div className="bg-zinc-900/60 border border-zinc-800 rounded-3xl p-5 shadow-xl space-y-4">
@@ -6932,7 +7810,7 @@ ${checklistItems.map(item => {
                   <ShieldAlert className="w-4 h-4 text-emerald-400" />
                 </div>
                 <div className="text-2xl font-black text-white">
-                  {receipts.filter(r => !r.deleted && r.warranty).length || 5}
+                  {warrantyCount}
                 </div>
                 <p className="text-[10px] text-zinc-500">Ordens de serviço em garantia</p>
               </div>
@@ -6959,8 +7837,8 @@ ${checklistItems.map(item => {
                   <span className="text-xs font-bold text-zinc-400 uppercase">Eficiência de Campo</span>
                   <TrendingUp className="w-4 h-4 text-cyan-400" />
                 </div>
-                <div className="text-2xl font-black text-white">98.1%</div>
-                <p className="text-[10px] text-zinc-500">Índice de resolutividade por IA</p>
+                <div className="text-2xl font-black text-white">{dynamicFieldEfficiency}%</div>
+                <p className="text-[10px] text-zinc-500">Índice de resolutividade de OS</p>
               </div>
             </div>
 
@@ -6981,34 +7859,42 @@ ${checklistItems.map(item => {
                   <div className="space-y-4">
                     <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Equipamentos Mais Atendidos</h4>
                     <div className="space-y-3">
-                      {displayEquipList.map((item, i) => (
-                        <div key={i} className="space-y-1.5">
-                          <div className="flex justify-between text-xs font-medium">
-                            <span className="text-zinc-300 truncate pr-2">{item.name}</span>
-                            <span className="text-zinc-400 shrink-0">{item.pct}%</span>
+                      {displayEquipList.length > 0 ? (
+                        displayEquipList.map((item, i) => (
+                          <div key={i} className="space-y-1.5">
+                            <div className="flex justify-between text-xs font-medium">
+                              <span className="text-zinc-300 truncate pr-2">{item.name}</span>
+                              <span className="text-zinc-400 shrink-0">{item.pct}%</span>
+                            </div>
+                            <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
+                              <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.pct}%` }}></div>
+                            </div>
                           </div>
-                          <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
-                            <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.pct}%` }}></div>
-                          </div>
-                        </div>
-                      ))}
+                        ))
+                      ) : (
+                        <p className="text-zinc-500 text-xs py-4">Nenhum equipamento registrado em OS ainda.</p>
+                      )}
                     </div>
                   </div>
 
                   <div className="space-y-4">
                     <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Peças Mais Substituídas</h4>
                     <div className="space-y-3">
-                      {displayPartsList.map((item, i) => (
-                        <div key={i} className="space-y-1.5">
-                          <div className="flex justify-between text-xs font-medium">
-                            <span className="text-zinc-300 truncate pr-2">{item.name}</span>
-                            <span className="text-zinc-400 shrink-0">{item.count} un</span>
+                      {displayPartsList.length > 0 ? (
+                        displayPartsList.map((item, i) => (
+                          <div key={i} className="space-y-1.5">
+                            <div className="flex justify-between text-xs font-medium">
+                              <span className="text-zinc-300 truncate pr-2">{item.name}</span>
+                              <span className="text-zinc-400 shrink-0">{item.count} un</span>
+                            </div>
+                            <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
+                              <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.pct}%` }}></div>
+                            </div>
                           </div>
-                          <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden">
-                            <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.pct}%` }}></div>
-                          </div>
-                        </div>
-                      ))}
+                        ))
+                      ) : (
+                        <p className="text-zinc-500 text-xs py-4">Nenhuma peça registrada em OS ainda.</p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -7016,15 +7902,19 @@ ${checklistItems.map(item => {
                 <div className="border-t border-zinc-800 pt-5">
                   <h4 className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-3">Defeitos Mais Recorrentes em Campo</h4>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                    {displayDefectsList.map((def, i) => (
-                      <div key={i} className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <div className="flex justify-between items-center">
-                          <span className="font-bold text-zinc-200">{def.title}</span>
-                          <span className="text-[9px] bg-indigo-950 text-indigo-300 border border-indigo-900/30 px-1.5 py-0.5 rounded uppercase font-bold shrink-0">{def.stat}</span>
+                    {displayDefectsList.length > 0 ? (
+                      displayDefectsList.map((def, i) => (
+                        <div key={i} className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
+                          <div className="flex justify-between items-center">
+                            <span className="font-bold text-zinc-200">{def.title}</span>
+                            <span className="text-[9px] bg-indigo-950 text-indigo-300 border border-indigo-900/30 px-1.5 py-0.5 rounded uppercase font-bold shrink-0">{def.stat}</span>
+                          </div>
+                          <p className="text-zinc-400 text-[11px] leading-relaxed">{def.desc}</p>
                         </div>
-                        <p className="text-zinc-400 text-[11px] leading-relaxed">{def.desc}</p>
-                      </div>
-                    ))}
+                      ))
+                    ) : (
+                      <p className="text-zinc-500 text-xs py-4 col-span-2">Nenhum defeito cadastrado nas ordens de serviço ainda.</p>
+                    )}
                   </div>
                 </div>
 
@@ -7041,21 +7931,21 @@ ${checklistItems.map(item => {
                         <Clock className="w-4 h-4 text-indigo-400" />
                       </div>
                       <div className="space-y-2">
-                        {[
-                          { category: "Lavadoras / Lava e Seca", time: "42 min", pct: 70 },
-                          { category: "Refrigeradores / Frost Free", time: "58 min", pct: 90 },
-                          { category: "Ar Condicionado / Split", time: "75 min", pct: 60 },
-                        ].map((cat, idx) => (
-                          <div key={idx} className="space-y-1">
-                            <div className="flex justify-between text-[11px]">
-                              <span className="text-zinc-400">{cat.category}</span>
-                              <span className="font-mono font-bold text-indigo-300">{cat.time}</span>
+                        {displayTimeStats.length > 0 ? (
+                          displayTimeStats.map((cat, idx) => (
+                            <div key={idx} className="space-y-1">
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-zinc-400 truncate pr-2">{cat.category}</span>
+                                <span className="font-mono font-bold text-indigo-300 shrink-0">{cat.time}</span>
+                              </div>
+                              <div className="w-full bg-zinc-900 h-1 rounded-full overflow-hidden">
+                                <div className="bg-indigo-500 h-full rounded-full" style={{ width: `${cat.pct}%` }}></div>
+                              </div>
                             </div>
-                            <div className="w-full bg-zinc-900 h-1 rounded-full overflow-hidden">
-                              <div className="bg-indigo-500 h-full rounded-full" style={{ width: `${cat.pct}%` }}></div>
-                            </div>
-                          </div>
-                        ))}
+                          ))
+                        ) : (
+                          <p className="text-zinc-500 text-xs py-3 text-center">Nenhum atendimento categorizado em OS ainda.</p>
+                        )}
                       </div>
                     </div>
 
@@ -7066,19 +7956,19 @@ ${checklistItems.map(item => {
                         <RefreshCw className="w-4 h-4 text-rose-400" />
                       </div>
                       <div className="space-y-2">
-                        {[
-                          { model: "Samsung WD10M (Lava e Seca)", rate: "4.8% de retorno", color: "bg-rose-500" },
-                          { model: "Electrolux DF50 (Refrigerador)", rate: "3.2% de retorno", color: "bg-amber-500" },
-                          { model: "Brastemp BWH11A (Lavadora)", rate: "1.5% de retorno", color: "bg-emerald-500" },
-                        ].map((eq, idx) => (
-                          <div key={idx} className="flex items-center justify-between text-[11px] py-1 border-b border-zinc-900/60 last:border-0">
-                            <span className="text-zinc-400 truncate pr-2">{eq.model}</span>
-                            <span className="font-mono font-bold text-zinc-300 flex items-center gap-1.5 shrink-0">
-                              <span className={`w-1.5 h-1.5 rounded-full ${eq.color}`}></span>
-                              {eq.rate}
-                            </span>
-                          </div>
-                        ))}
+                        {displayReturnsByEquip.length > 0 ? (
+                          displayReturnsByEquip.map((eq, idx) => (
+                            <div key={idx} className="flex items-center justify-between text-[11px] py-1 border-b border-zinc-900/60 last:border-0">
+                              <span className="text-zinc-400 truncate pr-2">{eq.model}</span>
+                              <span className="font-mono font-bold text-zinc-300 flex items-center gap-1.5 shrink-0">
+                                <span className={`w-1.5 h-1.5 rounded-full ${eq.color}`}></span>
+                                {eq.rate}
+                              </span>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-zinc-500 text-xs py-3 text-center">Nenhum retorno em garantia registrado.</p>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -7087,10 +7977,12 @@ ${checklistItems.map(item => {
                     <div className="p-4 rounded-xl bg-gradient-to-r from-zinc-950 to-zinc-900 border border-zinc-850 flex items-center justify-between">
                       <div className="space-y-1">
                         <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">ÍNDICE DE GARANTIA</span>
-                        <div className="text-lg font-black text-white">15.4% <span className="text-[10px] text-zinc-500 font-normal">das OS</span></div>
+                        <div className="text-lg font-black text-white">{dynamicWarrantyIndex}% <span className="text-[10px] text-zinc-500 font-normal">das OS</span></div>
                       </div>
                       <div className="text-right">
-                        <span className="text-[9px] bg-emerald-950 text-emerald-400 border border-emerald-900/40 px-2 py-0.5 rounded uppercase font-bold">Excelente</span>
+                        <span className="text-[9px] bg-emerald-950 text-emerald-400 border border-emerald-900/40 px-2 py-0.5 rounded uppercase font-bold">
+                          {Number(dynamicWarrantyIndex) < 5 ? 'Excelente' : Number(dynamicWarrantyIndex) < 15 ? 'Normal' : 'Atenção'}
+                        </span>
                       </div>
                     </div>
 
@@ -7100,7 +7992,9 @@ ${checklistItems.map(item => {
                         <div className="text-lg font-black text-white">{dynamicReturnRate}% <span className="text-[10px] text-zinc-500 font-normal">média geral</span></div>
                       </div>
                       <div className="text-right">
-                        <span className="text-[9px] bg-indigo-950 text-indigo-400 border border-indigo-900/40 px-2 py-0.5 rounded uppercase font-bold">Controlado</span>
+                        <span className="text-[9px] bg-indigo-950 text-indigo-400 border border-indigo-900/40 px-2 py-0.5 rounded uppercase font-bold">
+                          {Number(dynamicReturnRate) < 3 ? 'Excelente' : Number(dynamicReturnRate) < 8 ? 'Controlado' : 'Atenção'}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -7111,36 +8005,32 @@ ${checklistItems.map(item => {
               <div className="bg-zinc-900 rounded-3xl border border-zinc-800 p-6 space-y-6">
                 <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-amber-500 animate-pulse" />
+                    <ShieldAlert className="w-4 h-4 text-amber-500" />
                     Alertas & Boletins Críticos
                   </h3>
-                  <p className="text-xs text-zinc-500 mt-1">Alertas emitidos pela comunidade técnica de engenharia.</p>
+                  <p className="text-xs text-zinc-500 mt-1">Alertas e boletins registrados na base técnica e catálogos.</p>
                 </div>
 
                 <div className="space-y-4 text-xs">
-                  <div className="p-4 rounded-2xl bg-amber-950/10 border border-amber-900/30 space-y-2">
-                    <span className="text-[9px] font-black uppercase text-amber-400 bg-amber-950/50 px-2 py-0.5 rounded">ALERTA DE SEGURANÇA</span>
-                    <p className="font-bold text-zinc-100">Desvio em Sensores NTC Azuis Electrolux 10k</p>
-                    <p className="text-zinc-300 text-[11px] leading-relaxed">
-                      Lote de reposição azul de março/2026 apresenta falha intermitente na curva de resistência após 15 dias de uso. Causa bloqueio de gelo falso na série DF50.
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-indigo-950/10 border border-indigo-900/30 space-y-2">
-                    <span className="text-[9px] font-black uppercase text-indigo-300 bg-indigo-950/50 px-2 py-0.5 rounded">BOLETIM TÉCNICO</span>
-                    <p className="font-bold text-zinc-100">Brastemp BT-042/26 - Modificação Pressostato</p>
-                    <p className="text-zinc-300 text-[11px] leading-relaxed">
-                      Modificação obrigatória da fiação superior em lavadoras BWG11A para evitar transbordo devido a ar acumulado na fita condutora de ar.
-                    </p>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-teal-950/10 border border-teal-900/30 space-y-2">
-                    <span className="text-[9px] font-black uppercase text-teal-300 bg-teal-950/50 px-2 py-0.5 rounded">RECALQUE TÉCNICO</span>
-                    <p className="font-bold text-zinc-100">Vibração e Erro LE em Lava e Seca LG</p>
-                    <p className="text-zinc-300 text-[11px] leading-relaxed">
-                      Erro de motor travado (LE) na série WD-1485 decorre frequentemente de solda fria ou trinca mecânica no conector do sensor Hall do estator Direct Drive.
-                    </p>
-                  </div>
+                  {displayBulletins.length > 0 ? (
+                    displayBulletins.map((b, idx) => (
+                      <div key={idx} className="p-4 rounded-2xl bg-amber-950/10 border border-amber-900/30 space-y-2">
+                        <span className="text-[9px] font-black uppercase text-amber-400 bg-amber-950/50 px-2 py-0.5 rounded">{b.type}</span>
+                        <p className="font-bold text-zinc-100">{b.title}</p>
+                        <p className="text-zinc-300 text-[11px] leading-relaxed">
+                          {b.desc}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="p-4 rounded-2xl bg-zinc-950/40 border border-zinc-850 space-y-2 text-center py-6">
+                      <CheckCircle className="w-6 h-6 text-emerald-400 mx-auto" />
+                      <p className="font-bold text-zinc-300 text-xs">Nenhum boletim de alerta urgente</p>
+                      <p className="text-zinc-500 text-[11px] leading-relaxed">
+                        Todos os manuais e procedimentos técnicos cadastrados encontram-se em conformidade.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -7156,28 +8046,32 @@ ${checklistItems.map(item => {
                   <span className="text-[10px] text-zinc-500 font-bold uppercase">SISTEMA ATIVO</span>
                 </div>
                 <div className="divide-y divide-zinc-800/60 text-xs">
-                  {recentConsults.map((rec, i) => (
-                    <div 
-                      key={i} 
-                      onClick={() => {
-                        setModelCode(rec.model);
-                        setActiveTab('text');
-                        handleDiagnose(rec.model);
-                      }}
-                      className="py-3 flex justify-between items-center hover:bg-zinc-850/50 px-2 rounded-xl transition-all cursor-pointer group"
-                    >
-                      <div className="flex items-center space-x-2.5 min-w-0">
-                        <div className="p-1.5 bg-zinc-800 rounded-lg text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white transition-all">
-                          <Search className="w-3.5 h-3.5" />
+                  {recentConsults.length > 0 ? (
+                    recentConsults.map((rec, i) => (
+                      <div 
+                        key={i} 
+                        onClick={() => {
+                          setModelCode(rec.model);
+                          setActiveTab('text');
+                          handleDiagnose(rec.model);
+                        }}
+                        className="py-3 flex justify-between items-center hover:bg-zinc-850/50 px-2 rounded-xl transition-all cursor-pointer group"
+                      >
+                        <div className="flex items-center space-x-2.5 min-w-0">
+                          <div className="p-1.5 bg-zinc-800 rounded-lg text-indigo-400 group-hover:bg-indigo-500 group-hover:text-white transition-all">
+                            <Search className="w-3.5 h-3.5" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-black text-zinc-100 group-hover:text-indigo-400 transition-colors truncate">{rec.brand} {rec.model}</p>
+                            <p className="text-[10px] text-zinc-400 truncate">{rec.desc}</p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="font-black text-zinc-100 group-hover:text-indigo-400 transition-colors truncate">{rec.brand} {rec.model}</p>
-                          <p className="text-[10px] text-zinc-400 truncate">{rec.desc}</p>
-                        </div>
+                        <span className="text-[10px] text-zinc-500 font-mono shrink-0 ml-2">{rec.time}</span>
                       </div>
-                      <span className="text-[10px] text-zinc-500 font-mono shrink-0 ml-2">{rec.time}</span>
-                    </div>
-                  ))}
+                    ))
+                  ) : (
+                    <div className="text-zinc-500 text-xs py-6 text-center">Nenhuma consulta realizada recentemente.</div>
+                  )}
                 </div>
               </div>
 
@@ -7329,9 +8223,10 @@ ${checklistItems.map(item => {
                       content: doc.content || ''
                     }))
                   ].filter(doc => {
-                    const matchSearch = doc.title.toLowerCase().includes(librarySearchQuery.toLowerCase()) || 
-                                        doc.description.toLowerCase().includes(librarySearchQuery.toLowerCase()) ||
-                                        doc.model.toLowerCase().includes(librarySearchQuery.toLowerCase());
+                    const lq = (librarySearchQuery || '').toLowerCase();
+                    const matchSearch = (doc.title || '').toLowerCase().includes(lq) || 
+                                        (doc.description || '').toLowerCase().includes(lq) ||
+                                        (doc.model || '').toLowerCase().includes(lq);
                     const matchBrand = libraryBrandFilter === 'Todos' || doc.brand === libraryBrandFilter;
                     const matchCat = libraryCategoryFilter === 'Todos' || doc.category === libraryCategoryFilter;
                     return matchSearch && matchBrand && matchCat;
@@ -7662,7 +8557,8 @@ ${checklistItems.map(item => {
                                 key={idx}
                                 type="button"
                                 onClick={() => {
-                                  setResult(m);
+                                  const normalized = VisualAnalysisCacheService.normalizeVisualDiagnosisResult(m, 'OFFLINE_CACHE', 'no_img');
+                                  setResult(normalized || m);
                                   setResultTab('model_dashboard');
                                   setError(null);
                                   onShowNotification(`Modelo técnico ${m.brand} ${m.model} carregado com sucesso!`, 'success');
@@ -8013,7 +8909,8 @@ ${checklistItems.map(item => {
                     key={idx}
                     type="button"
                     onClick={() => {
-                      setResult(model);
+                      const normalized = VisualAnalysisCacheService.normalizeVisualDiagnosisResult(model, 'OFFLINE_CACHE', 'no_img');
+                      setResult(normalized || model);
                       setResultTab('model_dashboard');
                       setError(null);
                       onShowNotification(`Modelo técnico ${model.brand} ${model.model} carregado de forma nativa!`, 'success');
@@ -8128,7 +9025,7 @@ ${checklistItems.map(item => {
               </div>
             )}
 
-            {capturedImage && (
+            {capturedImage && !result && (
               <div className="max-w-md mx-auto space-y-4 border border-zinc-800 p-4 rounded-3xl bg-zinc-950/40">
                 <div className="relative rounded-2xl overflow-hidden border border-zinc-800 bg-black aspect-video flex items-center justify-center">
                   <img src={capturedImage} alt="Etiqueta Capturada" className="w-full h-full object-contain" />
@@ -8140,6 +9037,14 @@ ${checklistItems.map(item => {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+
+                {error && (
+                  <div className="p-3.5 rounded-2xl bg-rose-950/20 border border-rose-900/40 text-left flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <p className="text-xs text-rose-200">{error}</p>
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={() => handleDiagnose(modelCode || "Etiqueta Escaneada", capturedImage)}
@@ -8160,8 +9065,46 @@ ${checklistItems.map(item => {
                 </button>
               </div>
             )}
+
+            {capturedImage && result && (
+              <div className="max-w-md mx-auto p-3.5 rounded-2xl border border-zinc-800 bg-zinc-950/50 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <img src={capturedImage} alt="Thumbnail Etiqueta" className="w-12 h-12 rounded-xl object-cover border border-zinc-800 shrink-0" />
+                  <div className="text-left">
+                    <span className="text-[10px] font-black uppercase text-emerald-400 tracking-wider block">Imagem Analisada</span>
+                    <span className="text-xs font-bold text-zinc-200 line-clamp-1">
+                      {result.brand || 'Fabricante não confirmado'} {result.model && result.model !== 'NOT_CONFIRMED' && result.model !== 'UNKNOWN' ? `• ${result.model}` : '• Modelo não confirmado'}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => { setCapturedImage(null); setResult(null); setError(null); }}
+                  className="text-xs text-zinc-400 hover:text-white bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 px-3 py-1.5 rounded-xl font-bold transition-all cursor-pointer shrink-0"
+                >
+                  Trocar Imagem
+                </button>
+              </div>
+            )}
           </div>
         )}
+      </div>
+
+      {/* Visual Diagnosis Result Panel (Rendered whenever result is present for camera/image or direct model) */}
+      {result && (
+        <div ref={visualResultRef}>
+          <VisualDiagnosisResult
+            result={result}
+            onClear={() => {
+              setResult(null);
+              setCapturedImage(null);
+              setError(null);
+            }}
+            onAddSparePart={onAddSparePart}
+            onShowNotification={onShowNotification}
+          />
+        </div>
+      )}
 
         {activeTab === 'database' && (
           <div className="space-y-6">
@@ -8279,1563 +9222,309 @@ ${checklistItems.map(item => {
               />
             )}
 
-            {false && adminSubTab === 'models' && (
-              <>
-                {isAddingModel ? (
-                  <form onSubmit={handleAddCustomModel} className="space-y-6 bg-zinc-950/60 p-6 rounded-3xl border border-zinc-800/60">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-zinc-800 pb-4 gap-4">
-                  <div>
-                    <span className="text-[10px] font-black uppercase text-indigo-400 tracking-widest block">
-                      Painel Administrativo de Cadastro
-                    </span>
-                    <h4 className="text-sm font-black text-white mt-1">
-                      {editingModel ? `Editando Ficha Técnica: ${newModelBrand} ${newModelCode}` : 'Cadastrar Novo Modelo Técnico de Linha Branca'}
-                    </h4>
-                  </div>
-                  <div className="flex bg-zinc-900 rounded-xl p-1 border border-zinc-800 self-start">
-                    {[
-                      { id: 'general', label: 'Ficha Técnica' },
-                      { id: 'components', label: 'Componentes' },
-                      { id: 'procedures', label: 'Procedimentos' },
-                      { id: 'library', label: 'Biblioteca' },
-                      { id: 'errors', label: 'Erros & Falhas' }
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setFormTab(tab.id as any)}
-                        className={`px-3 py-1.5 text-[10px] font-black uppercase rounded-lg transition-all ${
-                          formTab === tab.id
-                            ? 'bg-indigo-600 text-white shadow-md'
-                            : 'text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+          </div>
+        )}
 
-                {/* Sub-Tab 1: Geral & Ficha Técnica */}
-                {formTab === 'general' && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                      {/* Marca */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Marca / Fabricante <span className="text-indigo-500">*</span>
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: Electrolux, Brastemp, Samsung"
-                          value={newModelBrand}
-                          onChange={(e) => setNewModelBrand(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                        />
-                      </div>
+        {/* ===================== HISTÓRICO DE ATENDIMENTOS & CONSULTAS ===================== */}
+        {activeTab === 'history' && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
+              <div>
+                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                  <History className="w-5 h-5 text-indigo-400" />
+                  <span>Histórico de Consultas & Atendimentos da IA</span>
+                </h3>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Sessões técnicas registradas no NexusTech OS, com diagnósticos, hipóteses e pareceres da bancada.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('universal');
+                  setCentroConhecimentoQuery('');
+                }}
+                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black rounded-xl flex items-center gap-2 shadow-lg shadow-indigo-600/20 cursor-pointer self-start sm:self-auto"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Nova Consulta</span>
+              </button>
+            </div>
 
-                      {/* Código do Fabricante */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Modelo / Código PNC <span className="text-indigo-500">*</span>
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: BWH11A, DF50, WD10M44530S"
-                          value={newModelCode}
-                          onChange={(e) => setNewModelCode(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                        />
-                      </div>
-
-                      {/* Nome Comercial */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Nome Comercial
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Lavadora Ative 11kg, Geladeira Frost Free 430L"
-                          value={newModelCommercialName}
-                          onChange={(e) => setNewModelCommercialName(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Categoria */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Categoria Profissional <span className="text-indigo-500">*</span>
-                        </label>
-                        <select
-                          value={newModelType}
-                          onChange={(e) => setNewModelType(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                        >
-                          <option value="Geladeira">Geladeira</option>
-                          <option value="Refrigerador">Refrigerador</option>
-                          <option value="Freezer">Freezer</option>
-                          <option value="Cervejeira">Cervejeira</option>
-                          <option value="Expositor">Expositor</option>
-                          <option value="Lavadora">Lavadora</option>
-                          <option value="Lava e Seca">Lava e Seca</option>
-                          <option value="Secadora">Secadora</option>
-                          <option value="Lava-louças">Lava-louças</option>
-                          <option value="Micro-ondas">Micro-ondas</option>
-                          <option value="Forno">Forno</option>
-                          <option value="Cooktop">Cooktop</option>
-                          <option value="Coifa">Coifa</option>
-                          <option value="Ar-condicionado">Ar-condicionado</option>
-                          <option value="Bebedouro">Bebedouro</option>
-                          <option value="Purificador">Purificador</option>
-                        </select>
-                      </div>
-
-                      {/* Código de Fábrica */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Código de Engenharia / Fábrica
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 924261890-00, 51061FBA106"
-                          value={newModelManufacturerCode}
-                          onChange={(e) => setNewModelManufacturerCode(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Capacidade */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Capacidade Oficial (kg / Litros / BTUs)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 11 kg, 430 L, 12000 BTU"
-                          value={newModelCapacity}
-                          onChange={(e) => setNewModelCapacity(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Descrição Geral */}
-                    <div className="space-y-1.5">
-                      <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                        Descrição Geral do Equipamento
-                      </label>
-                      <textarea
-                        rows={2}
-                        placeholder="Insira detalhes gerais do modelo, como tipo de acionamento, principais diferenciais e tecnologia embarcada."
-                        value={newModelDesc}
-                        onChange={(e) => setNewModelDesc(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                      {/* Voltagem */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Tensão / Voltagem
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 127V / 220V"
-                          value={newModelVoltage}
-                          onChange={(e) => setNewModelVoltage(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Frequência */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Frequência
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 60 Hz"
-                          value={newModelFrequency}
-                          onChange={(e) => setNewModelFrequency(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Potência */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Potência (Watts)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 120W / Degelo 300W"
-                          value={newModelPower}
-                          onChange={(e) => setNewModelPower(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Corrente */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Corrente de Operação
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 1.2 A"
-                          value={newModelCurrent}
-                          onChange={(e) => setNewModelCurrent(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Consumo */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Consumo Mensal
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 56.3 kWh/mês"
-                          value={newModelCons}
-                          onChange={(e) => setNewModelCons(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                      {/* Gás */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Gás / Fluido
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: R134a, R600a"
-                          value={newModelRefrigerantGas}
-                          onChange={(e) => setNewModelRefrigerantGas(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Carga de Gás */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Carga de Gás (g)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 85g, 120g"
-                          value={newModelGasCharge}
-                          onChange={(e) => setNewModelGasCharge(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Tipo de óleo */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Tipo de Óleo
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: POE, Ester, Mineral"
-                          value={newModelOilType}
-                          onChange={(e) => setNewModelOilType(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Classe climática */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Classe Climática
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: T (Tropical), ST, N"
-                          value={newModelClimaticClass}
-                          onChange={(e) => setNewModelClimaticClass(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Tipo de degelo */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Tipo de Degelo
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Frost Free, Cycle Defrost"
-                          value={newModelDefrostType}
-                          onChange={(e) => setNewModelDefrostType(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                      {/* Dimensões */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Dimensões (A x L x P)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 191 x 70.2 x 76 cm"
-                          value={newModelDims}
-                          onChange={(e) => setNewModelDims(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Peso */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Peso do Aparelho
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: 84 kg"
-                          value={newModelWeight}
-                          onChange={(e) => setNewModelWeight(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Link da imagem */}
-                      <div className="space-y-1.5 md:col-span-2">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          URL da Foto do Aparelho
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="https://exemplo.com/imagem.jpg"
-                          value={newModelApplianceImageUrl}
-                          onChange={(e) => setNewModelApplianceImageUrl(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {/* Família */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Família de Produtos
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Linha Ative, Celebrate, Frost Free Duplex"
-                          value={newModelFamily}
-                          onChange={(e) => setNewModelFamily(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Ferramental */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                          Ferramental Exigido / Especializado
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Estação de solda lockring, bomba de vácuo, saca-mecanismo"
-                          value={newModelToolsNeeded}
-                          onChange={(e) => setNewModelToolsNeeded(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Sub-Tab 2: Componentes Relacionados */}
-                {formTab === 'components' && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <div className="bg-zinc-900 p-5 rounded-2xl border border-zinc-800/80 space-y-4">
-                      <span className="text-[10px] font-black uppercase text-indigo-400 tracking-widest block">
-                        Vincular Componentes Oficiais do Equipamento
-                      </span>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Nome do Componente</label>
-                          <input
-                            type="text"
-                            placeholder="Ex: Compressor Embraco 1/4+"
-                            value={tempCompName}
-                            onChange={(e) => setTempCompName(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Tipo de Componente</label>
-                          <select
-                            value={tempCompType}
-                            onChange={(e) => setTempCompType(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-zinc-300 focus:outline-none"
-                          >
-                            <option value="">Selecione...</option>
-                            <option value="Compressor">Compressor</option>
-                            <option value="Placa principal">Placa principal</option>
-                            <option value="Placa interface">Placa interface</option>
-                            <option value="Sensores">Sensores</option>
-                            <option value="Resistências">Resistências</option>
-                            <option value="Fusíveis">Fusíveis</option>
-                            <option value="Ventiladores">Ventiladores</option>
-                            <option value="Motores">Motores</option>
-                            <option value="Capacitores">Capacitores</option>
-                            <option value="Chicotes">Chicotes</option>
-                            <option value="Relés">Relés</option>
-                            <option value="Válvulas">Válvulas</option>
-                            <option value="Pressostatos">Pressostatos</option>
-                            <option value="Atuadores">Atuadores</option>
-                            <option value="Bombas">Bombas</option>
-                          </select>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Código / Referência</label>
-                          <input
-                            type="text"
-                            placeholder="Ex: EM2U60HLP, W10543290"
-                            value={tempCompEquiv}
-                            onChange={(e) => setTempCompEquiv(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Descrição / Função Técnica</label>
-                          <input
-                            type="text"
-                            placeholder="Ex: Responsável pelo bombeamento e compressão do fluido refrigerante."
-                            value={tempCompDesc}
-                            onChange={(e) => setTempCompDesc(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Observações & Compatibilidades</label>
-                          <input
-                            type="text"
-                            placeholder="Ex: Compatível com todos os modelos de 127V Frost Free de 400L a 500L."
-                            value={tempCompSub}
-                            onChange={(e) => setTempCompSub(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!tempCompName || !tempCompType) {
-                            onShowNotification("Preencha ao menos Nome e Tipo do componente.", "error");
-                            return;
-                          }
-                          const newItem = {
-                            name: tempCompName,
-                            type: tempCompType,
-                            description: tempCompDesc || 'Componente técnico oficial.',
-                            function: tempCompFunc || tempCompDesc || 'Controle operacional do modelo.',
-                            equivalents: tempCompEquiv || 'Não especificado',
-                            substitutions: tempCompSub || 'Substituição padrão original.'
-                          };
-                          setNewModelComponents([...newModelComponents, newItem]);
-                          setTempCompName('');
-                          setTempCompType('');
-                          setTempCompDesc('');
-                          setTempCompFunc('');
-                          setTempCompEquiv('');
-                          setTempCompSub('');
-                          onShowNotification("Componente adicionado à lista temporária!", "success");
-                        }}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black uppercase px-4 py-2 rounded-xl transition-all cursor-pointer"
-                      >
-                        Vincular Componente +
-                      </button>
-                    </div>
-
-                    {/* Component List */}
-                    <div className="space-y-3">
-                      <h5 className="text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                        Componentes Cadastrados ({newModelComponents.length})
-                      </h5>
-                      {newModelComponents.length === 0 ? (
-                        <p className="text-[11px] text-zinc-500 italic">Nenhum componente personalizado adicionado ainda. Se vazio, componentes padrão serão criados.</p>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {newModelComponents.map((comp, idx) => (
-                            <div key={idx} className="bg-zinc-900 border border-zinc-800 p-3.5 rounded-xl flex items-start justify-between">
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[9px] bg-indigo-500/10 text-indigo-400 font-extrabold px-1.5 py-0.5 rounded">
-                                    {comp.type}
-                                  </span>
-                                  <span className="text-xs font-black text-zinc-200">{comp.name}</span>
-                                </div>
-                                <p className="text-[10px] text-zinc-400">Função: {comp.function}</p>
-                                <p className="text-[9px] text-zinc-500">Ref: {comp.equivalents || 'N/A'} | Compat: {comp.substitutions || 'Original'}</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNewModelComponents(newModelComponents.filter((_, i) => i !== idx));
-                                }}
-                                className="text-zinc-500 hover:text-red-400 p-1 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Sub-Tab 3: Procedimentos Técnicos */}
-                {formTab === 'procedures' && (
-                  <div className="space-y-5 animate-in fade-in duration-200">
-                    <span className="text-[10px] font-black uppercase text-indigo-400 tracking-widest block mb-1">
-                      Procedimentos Operacionais de Campo (Padrão de Fábrica)
-                    </span>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      {/* Desmontagem */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Passos de Desmontagem</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: 1. Retirar capa do painel soltando travas inferiores. 2. Remover parafusos sextavados 1/4..."
-                          value={newModelProceduresDisassembly}
-                          onChange={(e) => setNewModelProceduresDisassembly(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Testes Elétricos */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Testes Elétricos (Multímetro/Osciloscópio)</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: Medir resistência da bobina do compressor (deve dar entre 5 a 12 Ohms nas linhas de marcha)..."
-                          value={newModelProceduresElectrical}
-                          onChange={(e) => setNewModelProceduresElectrical(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Testes Mecânicos */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Testes Mecânicos & Estruturais</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: Avaliar nível de vibração e fixação dos amortecedores. Conferir folga do retentor..."
-                          value={newModelProceduresMechanical}
-                          onChange={(e) => setNewModelProceduresMechanical(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Testes Eletrônicos */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Testes Eletrônicos (Sensores/Placas)</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: Alimentar a placa em bancada com 5V no pino sinal e medir resposta da frequência de pulso..."
-                          value={newModelProceduresElectronic}
-                          onChange={(e) => setNewModelProceduresElectronic(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Sequência Diagnóstico */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Sequência Lógica de Diagnóstico</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: Se não gela: 1. Checar relé de partida. 2. Se OK, testar termofusível. 3. Medir resistência de degelo..."
-                          value={newModelProceduresDiagSequence}
-                          onChange={(e) => setNewModelProceduresDiagSequence(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Ajustes */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Ajustes Operacionais</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: Regulagem de temperatura pelo console, modo de teste forçado por botões..."
-                          value={newModelProceduresAdjustments}
-                          onChange={(e) => setNewModelProceduresAdjustments(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Calibração */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Calibração de Sensores/Parâmetros</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: Calibração de nível de pressostato eletrônico linear em relação à coluna de água..."
-                          value={newModelProceduresCalibration}
-                          onChange={(e) => setNewModelProceduresCalibration(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Cuidados */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Cuidados & Cuidados Estáticos (ESD)</label>
-                        <textarea
-                          rows={3}
-                          placeholder="Ex: Sempre descarregar capacitores antes de tocar no circuito. Utilizar pulseira antiestática..."
-                          value={newModelProceduresPrecautions}
-                          onChange={(e) => setNewModelProceduresPrecautions(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Sub-Tab 4: Biblioteca Técnica */}
-                {formTab === 'library' && (
-                  <div className="space-y-5 animate-in fade-in duration-200">
-                    <span className="text-[10px] font-black uppercase text-indigo-400 tracking-widest block mb-1">
-                      Biblioteca Técnica e Documentações Oficiais (Links / Textos)
-                    </span>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      {/* Manual Técnico */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Manual Técnico (Link / Referência)</label>
-                        <input
-                          type="text"
-                          placeholder="https://exemplo.com/manual-tecnico.pdf"
-                          value={newModelManualTechnical}
-                          onChange={(e) => setNewModelManualTechnical(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Manual de Serviço */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Manual de Serviço</label>
-                        <input
-                          type="text"
-                          placeholder="https://exemplo.com/manual-servico.pdf"
-                          value={newModelManualService}
-                          onChange={(e) => setNewModelManualService(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Vista Explodida */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Vista Explodida de Peças</label>
-                        <input
-                          type="text"
-                          placeholder="https://exemplo.com/vista-explodida.pdf"
-                          value={newModelManualExplodedView}
-                          onChange={(e) => setNewModelManualExplodedView(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Diagrama Elétrico */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Diagrama Elétrico do Fabricante</label>
-                        <input
-                          type="text"
-                          placeholder="https://exemplo.com/diagrama-eletrico.pdf"
-                          value={newModelManualElectricalDiagram}
-                          onChange={(e) => setNewModelManualElectricalDiagram(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Boletins Técnicos */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Boletins Técnicos Emitidos</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Boletim 023/2025 - Ajuste do Dreno"
-                          value={newModelTechnicalBulletins}
-                          onChange={(e) => setNewModelTechnicalBulletins(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-
-                      {/* Atualizações */}
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Atualizações de Engenharia</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Substituição da placa versão B pela versão C corrigida"
-                          value={newModelManufacturerUpdates}
-                          onChange={(e) => setNewModelManufacturerUpdates(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-[10px] font-black uppercase text-zinc-400">Esquema Elétrico e Diagrama de Pinos (Fiação Textual)</label>
-                      <textarea
-                        rows={3}
-                        placeholder="Ex: CN1 pino 1 = Linha, CN1 pino 2 = Neutro, CN2 pino 1 = Sensor NTC, etc."
-                        value={newModelSchematic}
-                        onChange={(e) => setNewModelSchematic(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Sub-Tab 5: Erros & Falhas */}
-                {formTab === 'errors' && (
-                  <div className="space-y-6 animate-in fade-in duration-200">
-                    <div className="bg-zinc-900 p-5 rounded-2xl border border-zinc-800/80 space-y-4">
-                      <span className="text-[10px] font-black uppercase text-indigo-400 tracking-widest block">
-                        Adicionar Códigos de Erro de Painel (LEDs / Display)
-                      </span>
-                      
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Código de Erro</label>
-                          <input
-                            type="text"
-                            placeholder="Ex: F1, E2, Piscando 3x"
-                            value={tempErrorCode}
-                            onChange={(e) => setTempErrorCode(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Nome da Falha</label>
-                          <input
-                            type="text"
-                            placeholder="Ex: Curto-circuito no Sensor de Degelo"
-                            value={tempErrorName}
-                            onChange={(e) => setTempErrorName(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="block text-[10px] font-black uppercase text-zinc-400">Causa Provável</label>
-                          <input
-                            type="text"
-                            placeholder="Ex: Sensor NTC aberto ou fiação mastigada"
-                            value={tempErrorCause}
-                            onChange={(e) => setTempErrorCause(e.target.value)}
-                            className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Instruções de Rastreamento / Diagnóstico</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Medir resistência ôhmica no conector CN2, pinos 4 e 5. Deve marcar ~10k Ohms a 25°C."
-                          value={tempErrorTrace}
-                          onChange={(e) => setTempErrorTrace(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-850 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!tempErrorCode || !tempErrorName) {
-                            onShowNotification("Preencha Código de Erro e Nome da falha.", "error");
-                            return;
-                          }
-                          const newItem = {
-                            code: tempErrorCode,
-                            name: tempErrorName,
-                            description: tempErrorDesc || tempErrorName,
-                            probableCause: tempErrorCause || 'Anomalia de leitura do circuito sensor.',
-                            relatedTrace: tempErrorTrace || 'Circuito correspondente de fábrica.'
-                          };
-                          setNewModelErrorCodes([...newModelErrorCodes, newItem]);
-                          setTempErrorCode('');
-                          setTempErrorName('');
-                          setTempErrorDesc('');
-                          setTempErrorCause('');
-                          setTempErrorTrace('');
-                          onShowNotification("Código de erro adicionado com sucesso!", "success");
-                        }}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black uppercase px-4 py-2 rounded-xl transition-all cursor-pointer"
-                      >
-                        Vincular Código de Erro +
-                      </button>
-                    </div>
-
-                    {/* Error Code List */}
-                    <div className="space-y-3">
-                      <h5 className="text-[10px] font-black uppercase text-zinc-400 tracking-wider">
-                        Códigos de Erro Vinculados ({newModelErrorCodes.length})
-                      </h5>
-                      {newModelErrorCodes.length === 0 ? (
-                        <p className="text-[11px] text-zinc-500 italic">Nenhum código de erro inserido ainda.</p>
-                      ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {newModelErrorCodes.map((err, idx) => (
-                            <div key={idx} className="bg-zinc-900 border border-zinc-800 p-3.5 rounded-xl flex items-start justify-between">
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-[10px] bg-red-500/15 text-red-400 font-extrabold px-2 py-0.5 rounded-md">
-                                    {err.code}
-                                  </span>
-                                  <span className="text-xs font-black text-zinc-200">{err.name}</span>
-                                </div>
-                                <p className="text-[10px] text-zinc-400">Causa: {err.probableCause}</p>
-                                <p className="text-[9px] text-zinc-500 font-mono">Trace: {err.relatedTrace}</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setNewModelErrorCodes(newModelErrorCodes.filter((_, i) => i !== idx));
-                                }}
-                                className="text-zinc-500 hover:text-red-400 p-1 cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Frequent faults segment */}
-                    <div className="space-y-1.5 border-t border-zinc-800 pt-5">
-                      <label className="block text-[10px] font-black uppercase text-zinc-400">Sintoma Crônico Primário (Para resoluções expressas)</label>
-                      <textarea
-                        rows={2}
-                        placeholder="Ex: Bloqueio de gelo no evaporador impedindo resfriar embaixo. Solução: Trocar sensor de degelo de 10k e termofusível."
-                        value={newModelFaults}
-                        onChange={(e) => setNewModelFaults(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-end gap-3 pt-5 border-t border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsAddingModel(false);
-                      setEditingModel(null);
-                    }}
-                    className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-black uppercase px-5 py-3.5 rounded-2xl transition-all cursor-pointer"
-                  >
-                    Voltar
-                  </button>
-                  <button
-                    type="submit"
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase px-6 py-3.5 rounded-2xl transition-all cursor-pointer shadow-lg active:scale-98"
-                  >
-                    {editingModel ? 'Salvar Alterações' : 'Salvar Modelo Técnico no Banco'}
-                  </button>
-                </div>
-              </form>
+            {specialistConversations.length === 0 ? (
+              <div className="p-12 text-center bg-zinc-900/60 border border-zinc-800 rounded-3xl space-y-3">
+                <History className="w-12 h-12 text-zinc-600 mx-auto" />
+                <h4 className="text-base font-bold text-zinc-300">Nenhuma consulta registrada ainda</h4>
+                <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                  Faça consultas técnicas, perguntas sobre sintomas ou leitura de placas para criar sessões automáticas de atendimento.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('universal')}
+                  className="mt-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl cursor-pointer"
+                >
+                  Ir para Consulta & Diagnóstico
+                </button>
+              </div>
             ) : (
-              <div className="space-y-6">
-                {/* Search & Filters */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="relative md:col-span-2">
-                    <input
-                      type="text"
-                      placeholder="Pesquisar por marca, modelo, código ou tipo..."
-                      value={dbSearchQuery}
-                      onChange={(e) => setDbSearchQuery(e.target.value)}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-2xl pl-10 pr-4 py-3.5 text-xs font-bold text-zinc-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Lista de Sessões */}
+                <div className="lg:col-span-4 space-y-2">
+                  <div className="text-[11px] font-black uppercase text-zinc-400 tracking-wider pb-1">
+                    Sessões de Atendimento ({specialistConversations.length})
                   </div>
-
-                  <div className="flex bg-zinc-950 rounded-2xl border border-zinc-800 p-1">
-                    {['Todos', 'Refrigerador', 'Lavadora', 'Outros'].map((filter) => (
-                      <button
-                        key={filter}
-                        type="button"
-                        onClick={() => setDbTypeFilter(filter)}
-                        className={`flex-1 py-2 text-[10px] font-black uppercase rounded-lg transition-all cursor-pointer ${
-                          dbTypeFilter === filter
-                            ? 'bg-zinc-800 text-indigo-400 font-extrabold shadow-sm'
-                            : 'text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {filter}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Grid list of models */}
-                {filteredModels.length === 0 ? (
-                  <div className="p-12 border border-dashed border-zinc-800 rounded-3xl text-center space-y-3">
-                    <Database className="w-8 h-8 text-zinc-600 mx-auto" />
-                    <div>
-                      <h4 className="text-xs font-bold text-zinc-300">Nenhum equipamento encontrado</h4>
-                      <p className="text-[11px] text-zinc-500 mt-1 max-w-md mx-auto">
-                        Não encontramos resultados para "{dbSearchQuery}" com o filtro selecionado. Cadastre o modelo manualmente ou pesquise com IA na primeira aba.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {filteredModels.map((model, idx) => {
-                      const isCustom = customModels.some(cm => cm.model.toLowerCase().trim() === model.model.toLowerCase().trim() && cm.brand.toLowerCase().trim() === model.brand.toLowerCase().trim());
+                  <div className="space-y-2 max-h-[600px] overflow-y-auto pr-1">
+                    {specialistConversations.map((conv) => {
+                      const isSelected = conv.id === selectedConversationId;
+                      const dateStr = new Date(conv.updatedAt || conv.createdAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+                      const msgCount = conv.messages?.length || 0;
                       return (
                         <div
-                          key={idx}
-                          className="flex flex-col justify-between p-5 rounded-2xl border border-zinc-800/80 bg-zinc-950/40 hover:border-zinc-700 transition-all group relative overflow-hidden"
+                          key={conv.id}
+                          onClick={() => setSelectedConversationId(conv.id)}
+                          className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start justify-between gap-2 ${
+                            isSelected
+                              ? 'bg-indigo-950/40 border-indigo-500/50 shadow-md'
+                              : 'bg-zinc-900 border-zinc-800 hover:border-zinc-700'
+                          }`}
                         >
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[9px] bg-indigo-950/80 border border-indigo-900/40 text-indigo-400 font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                                {model.brand}
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <MessageSquare className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-indigo-400' : 'text-zinc-500'}`} />
+                              <span className="text-xs font-bold text-zinc-100 truncate block">
+                                {conv.title || 'Consulta Técnica'}
                               </span>
-                              {isCustom && (
-                                <span className="text-[8px] bg-emerald-950/60 border border-emerald-900/30 text-emerald-400 font-extrabold px-2 py-0.5 rounded">
-                                  Cadastrado por Você
-                                </span>
-                              )}
                             </div>
-                            <div>
-                              <h4 className="text-sm font-black text-zinc-100 group-hover:text-indigo-400 transition-colors">
-                                {model.model}
-                              </h4>
-                              <p className="text-[10px] text-zinc-400 font-bold mt-0.5">
-                                {model.type}
-                              </p>
+                            <div className="flex items-center gap-2 text-[10px] text-zinc-500">
+                              <span>{dateStr}</span>
+                              <span>•</span>
+                              <span>{msgCount} mensagens</span>
                             </div>
-                            <p className="text-[11px] text-zinc-500 line-clamp-2 leading-relaxed">
-                              {model.description}
-                            </p>
                           </div>
-
-                          <div className="flex gap-2 mt-5 pt-4 border-t border-zinc-800/50">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setResult(model);
-                                setResultTab('model_dashboard');
-                                setError(null);
-                                onShowNotification(`Ficha técnica original de ${model.brand} ${model.model} carregada!`, 'success');
-                              }}
-                              className="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] font-black uppercase py-2.5 rounded-xl transition-all cursor-pointer flex items-center justify-center space-x-1.5"
-                            >
-                              <BookOpen className="w-3.5 h-3.5" />
-                              <span>Abrir Ficha Técnica</span>
-                            </button>
-                            {isCustom && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditModel(model)}
-                                  className="bg-indigo-950/30 hover:bg-indigo-900/30 border border-indigo-900/30 p-2.5 rounded-xl text-indigo-400 transition-all cursor-pointer"
-                                  title="Editar Modelo Técnico"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteCustomModel(model)}
-                                  className="bg-red-950/30 hover:bg-red-900/30 border border-red-900/30 p-2.5 rounded-xl text-red-400 transition-all cursor-pointer"
-                                  title="Excluir Modelo do Banco"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              deleteSpecialistConversation(conv.id);
+                              const updated = getSpecialistConversations();
+                              setSpecialistConversations(updated);
+                              if (selectedConversationId === conv.id) {
+                                setSelectedConversationId(updated[0]?.id || null);
+                              }
+                              onShowNotification('Conversa removida do histórico.', 'success');
+                            }}
+                            className="p-1.5 text-zinc-500 hover:text-rose-400 hover:bg-zinc-800 rounded-lg transition-colors"
+                            title="Excluir sessão"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       );
                     })}
                   </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
+                </div>
 
-            {/* FASE 9: Sub-tab 2: Fontes Técnicas */}
-            {adminSubTab === 'sources' && (
-              <div className="space-y-6">
-                {isAddingModel ? (
-                  <form onSubmit={handleSaveSource} className="space-y-6 bg-zinc-950/60 p-6 rounded-3xl border border-zinc-800/60 animate-in fade-in duration-200">
-                    <h4 className="text-sm font-black text-white border-b border-zinc-800 pb-3">
-                      {editingSourceId ? 'Editar Fonte Técnica' : 'Cadastrar Nova Fonte Técnica Oficial'}
-                    </h4>
-                    
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Fabricante</label>
-                        <select
-                          value={sourceMfg}
-                          onChange={(e) => setSourceMfg(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        >
-                          {manufacturersList.map(m => (
-                            <option key={m} value={m}>{m}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Nome da Fonte</label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: Electrolux Service Club, Portal Brastemp"
-                          value={sourceName}
-                          onChange={(e) => setSourceName(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Tipo da Fonte</label>
-                        <select
-                          value={sourceType}
-                          onChange={(e) => setSourceType(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        >
-                          <option value="manual_tecnico">Manual Técnico</option>
-                          <option value="manual_servico">Manual de Serviço</option>
-                          <option value="catalogo_pecas">Catálogo de Peças</option>
-                          <option value="vista_explodida">Vista Explodida</option>
-                          <option value="boletim_tecnico">Boletim Técnico</option>
-                          <option value="tabela_erros">Tabela de Códigos de Erro</option>
-                          <option value="tabela_componentes">Tabela de Componentes</option>
-                          <option value="diagrama_eletrico">Diagrama Elétrico</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">URL Oficial</label>
-                        <input
-                          type="url"
-                          placeholder="Ex: https://service.brastemp.com.br"
-                          value={sourceUrl}
-                          onChange={(e) => setSourceUrl(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Frequência de Atualização</label>
-                        <select
-                          value={sourceFreq}
-                          onChange={(e) => setSourceFreq(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        >
-                          <option value="Semanal">Semanal</option>
-                          <option value="Mensal">Mensal</option>
-                          <option value="Semestral">Semestral</option>
-                          <option value="Anual">Anual</option>
-                          <option value="Sob Demanda">Sob Demanda</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Nível de Confiabilidade</label>
-                        <select
-                          value={sourceReliability}
-                          onChange={(e) => setSourceReliability(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        >
-                          <option value="high">Alto / Verificado</option>
-                          <option value="medium">Médio / Público</option>
-                          <option value="low">Baixo / Colaborativo</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Status</label>
-                        <select
-                          value={sourceStatus}
-                          onChange={(e) => setSourceStatus(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        >
-                          <option value="active">Ativa</option>
-                          <option value="inactive">Inativa</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-3 pt-5 border-t border-zinc-850">
-                      <button
-                        type="button"
-                        onClick={() => setIsAddingModel(false)}
-                        className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-black uppercase px-5 py-3 rounded-xl transition-all cursor-pointer"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="submit"
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase px-6 py-3 rounded-xl transition-all cursor-pointer shadow-lg shadow-indigo-600/10"
-                      >
-                        Salvar Fonte
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {technicalSources.map(src => (
-                      <div key={src.id} className="bg-zinc-950/40 border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[9px] bg-zinc-850 text-indigo-400 font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider">
-                              {src.manufacturer}
-                            </span>
-                            <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded ${
-                              src.status === 'active' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-zinc-800 text-zinc-400'
-                            }`}>
-                              {src.status === 'active' ? 'Ativa' : 'Inativa'}
-                            </span>
-                          </div>
-                          <h4 className="text-sm font-black text-zinc-100 mt-1">{src.name}</h4>
-                          <div className="grid grid-cols-2 gap-2 text-[10px] text-zinc-400 pt-2 border-t border-zinc-900">
-                            <span>Tipo: <strong>{src.type?.replace('_', ' ').toUpperCase()}</strong></span>
-                            <span>Frequência: <strong>{src.updateFrequency}</strong></span>
-                            <span>Confiabilidade: <strong className={src.reliabilityLevel === 'high' ? 'text-emerald-400' : 'text-amber-400'}>{src.reliabilityLevel === 'high' ? 'Alto' : 'Médio'}</strong></span>
-                            <span>Criado: <strong>{src.createdAt?.split('T')[0]}</strong></span>
-                          </div>
+                {/* Detalhes da Sessão Selecionada */}
+                <div className="lg:col-span-8 bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-6">
+                  {(() => {
+                    const activeConv = specialistConversations.find(c => c.id === selectedConversationId) || specialistConversations[0];
+                    if (!activeConv) {
+                      return (
+                        <div className="text-center py-12 text-zinc-500 text-xs">
+                          Selecione uma sessão ao lado para visualizar os detalhes.
                         </div>
+                      );
+                    }
 
-                        <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-900">
-                          {src.url ? (
-                            <a
-                              href={src.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-[10px] text-indigo-400 hover:text-indigo-300 font-bold flex items-center gap-1.5"
+                    const firstUserMsg = activeConv.messages.find(m => m.role === 'user');
+
+                    return (
+                      <div className="space-y-6">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+                          <div>
+                            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-zinc-950 text-indigo-400 border border-zinc-800">
+                              Sessão #{activeConv.id.substring(0, 8)}
+                            </span>
+                            <h4 className="text-base font-black text-white mt-1.5">{activeConv.title}</h4>
+                            <p className="text-[11px] text-zinc-400 mt-0.5">
+                              Registrado em {new Date(activeConv.createdAt).toLocaleString('pt-BR')}
+                            </p>
+                          </div>
+                          {firstUserMsg && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCentroConhecimentoQuery(firstUserMsg.text);
+                                setActiveTab('universal');
+                                handleCentroConhecimentoSearchSubmit(undefined, firstUserMsg.text);
+                              }}
+                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-lg shadow-emerald-600/20 cursor-pointer self-start"
                             >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              <span>Acessar Link</span>
-                            </a>
-                          ) : (
-                            <span className="text-[10px] text-zinc-500">Sem link oficial</span>
+                              <RefreshCw className="w-3.5 h-3.5" />
+                              <span>Reexecutar Consulta</span>
+                            </button>
                           )}
-
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleEditSource(src)}
-                              className="p-2 text-zinc-400 hover:text-indigo-400 hover:bg-zinc-900/50 rounded-xl transition-all cursor-pointer border border-transparent hover:border-zinc-800"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSource(src.id)}
-                              className="p-2 text-zinc-400 hover:text-red-400 hover:bg-zinc-900/50 rounded-xl transition-all cursor-pointer border border-transparent hover:border-zinc-800"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
 
-            {/* FASE 9: Sub-tab 3: Biblioteca & Documentos */}
-            {adminSubTab === 'documents' && (
-              <div className="space-y-6">
-                {isAddingModel ? (
-                  <form onSubmit={handleSaveDoc} className="space-y-6 bg-zinc-950/60 p-6 rounded-3xl border border-zinc-800/60 animate-in fade-in duration-200">
-                    <h4 className="text-sm font-black text-white border-b border-zinc-800 pb-3">
-                      {editingDocId ? 'Editar Documento Técnico' : 'Adicionar Novo Documento Técnico'}
-                    </h4>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Fabricante</label>
-                        <select
-                          value={docMfg}
-                          onChange={(e) => setDocMfg(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        >
-                          {manufacturersList.map(m => (
-                            <option key={m} value={m}>{m}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Categoria do Documento</label>
-                        <select
-                          value={docCategory}
-                          onChange={(e) => setDocCategory(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        >
-                          <option value="Manuais">Manual Técnico</option>
-                          <option value="Esquemas">Diagrama Elétrico / Placa</option>
-                          <option value="Boletins">Boletim Técnico</option>
-                          <option value="Componentes">Tabela de Componentes</option>
-                          <option value="Tabelas">Tabela de Códigos de Erro</option>
-                          <option value="Firmwares">Firmware / Software</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Modelo Aplicado</label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: BWK12, WD10M, DF50"
-                          value={docModel}
-                          onChange={(e) => setDocModel(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Título do Documento</label>
-                        <input
-                          type="text"
-                          required
-                          placeholder="Ex: Manual de Serviço Completo Brastemp"
-                          value={docTitle}
-                          onChange={(e) => setDocTitle(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Palavras-chave (Tags, separadas por vírgula)</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: pressostato, autoteste, placa"
-                          value={docKeywords}
-                          onChange={(e) => setDocKeywords(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Versão</label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Rev. 2 ou v1.2"
-                          value={docVersion}
-                          onChange={(e) => setDocVersion(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-[10px] font-black uppercase text-zinc-400">Data do Documento</label>
-                        <input
-                          type="date"
-                          value={docDate}
-                          onChange={(e) => setDocDate(e.target.value)}
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-300 focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-[10px] font-black uppercase text-zinc-400">Descrição Curta</label>
-                      <input
-                        type="text"
-                        placeholder="Ex: Manual explicativo para calibração de sensores e autoteste de painel."
-                        value={docDesc}
-                        onChange={(e) => setDocDesc(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs font-bold text-zinc-100 focus:outline-none"
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-[10px] font-black uppercase text-zinc-400">Conteúdo / Procedimentos Técnicos (Suporta Markdown)</label>
-                      <textarea
-                        rows={8}
-                        placeholder="Digite os procedimentos, diagramas de fiação ou especificações detalhadas..."
-                        value={docContent}
-                        onChange={(e) => setDocContent(e.target.value)}
-                        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-4 text-xs font-medium text-zinc-100 focus:outline-none font-mono"
-                      />
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-zinc-900/50 rounded-2xl border border-zinc-850">
-                      <div className="flex items-center gap-3">
-                        {docIsPublic ? <Unlock className="w-5 h-5 text-indigo-400" /> : <Lock className="w-5 h-5 text-zinc-400" />}
-                        <div>
-                          <span className="text-xs font-bold text-zinc-100 block">Privacidade do Documento</span>
-                          <span className="text-[10px] text-zinc-400">Documentos compartilhados ficam públicos para consulta técnica de parceiros.</span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setDocIsPublic(!docIsPublic)}
-                        className={`text-[10px] font-black uppercase px-4 py-2 rounded-xl border transition-all cursor-pointer ${
-                          docIsPublic ? 'bg-indigo-950/40 text-indigo-400 border-indigo-900/50' : 'bg-zinc-800 text-zinc-400 border-zinc-700/50'
-                        }`}
-                      >
-                        {docIsPublic ? 'Público / Compartilhado' : 'Privado / Minha Oficina'}
-                      </button>
-                    </div>
-
-                    <div className="flex items-center justify-end gap-3 pt-5 border-t border-zinc-850">
-                      <button
-                        type="button"
-                        onClick={() => setIsAddingModel(false)}
-                        className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-black uppercase px-5 py-3 rounded-xl transition-all cursor-pointer"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="submit"
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-black uppercase px-6 py-3 rounded-xl transition-all cursor-pointer shadow-lg shadow-indigo-600/10"
-                      >
-                        Salvar Documento
-                      </button>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="space-y-4">
-                    {customDocuments.length === 0 ? (
-                      <div className="p-12 border border-dashed border-zinc-850 rounded-3xl text-center space-y-3">
-                        <BookOpen className="w-8 h-8 text-zinc-600 mx-auto" />
-                        <div>
-                          <h4 className="text-xs font-bold text-zinc-300">Nenhum documento cadastrado na biblioteca técnica</h4>
-                          <p className="text-[11px] text-zinc-500 mt-1">
-                            Clique no botão superior direito para cadastrar um manual de serviço ou diagrama da sua empresa.
-                          </p>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-4">
-                        {customDocuments.map(doc => (
-                          <div key={doc.id} className="bg-zinc-950/40 border border-zinc-800 rounded-2xl p-5 space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                              <div className="space-y-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-[9px] bg-zinc-850 text-indigo-400 font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider">
-                                    {doc.manufacturer}
+                        {/* Transcript de Mensagens */}
+                        <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2">
+                          {activeConv.messages.map((msg, mIdx) => {
+                            const isUser = msg.role === 'user';
+                            return (
+                              <div
+                                key={msg.id || mIdx}
+                                className={`p-4 rounded-2xl border text-xs space-y-2 ${
+                                  isUser
+                                    ? 'bg-zinc-950 border-zinc-800 text-zinc-200'
+                                    : 'bg-indigo-950/20 border-indigo-500/30 text-zinc-100'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between border-b border-zinc-800/60 pb-2">
+                                  <span className={`text-[10px] font-black uppercase tracking-wider ${isUser ? 'text-zinc-400' : 'text-indigo-400'}`}>
+                                    {isUser ? 'Técnico / Consulta' : 'Parecer da IA Especialista'}
                                   </span>
-                                  <span className="text-[9px] bg-indigo-950/50 text-indigo-400 font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider font-mono">
-                                    Modelo: {doc.model}
+                                  <span className="text-[10px] text-zinc-500 font-mono">
+                                    {new Date(msg.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
                                   </span>
-                                  <span className="text-[9px] bg-zinc-900 text-zinc-400 font-extrabold px-2 py-0.5 rounded-md">
-                                    {doc.category}
-                                  </span>
-                                  {doc.isPublic ? (
-                                    <span className="text-[8px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded uppercase font-black tracking-wider flex items-center gap-1">
-                                      <Unlock className="w-2.5 h-2.5" /> Público
-                                    </span>
-                                  ) : (
-                                    <span className="text-[8px] bg-zinc-800 text-zinc-400 border border-zinc-700 px-1.5 py-0.5 rounded uppercase font-black tracking-wider flex items-center gap-1">
-                                      <Lock className="w-2.5 h-2.5" /> Privado
-                                    </span>
-                                  )}
                                 </div>
-                                <h4 className="text-sm font-black text-zinc-100">{doc.title}</h4>
-                                <p className="text-xs text-zinc-400 leading-relaxed">{doc.description}</p>
+                                <div className="leading-relaxed whitespace-pre-wrap font-sans">
+                                  {msg.text || msg.technicalAnswer || msg.summary}
+                                </div>
+                                {msg.citedDocuments && msg.citedDocuments.length > 0 && (
+                                  <div className="pt-2 border-t border-zinc-800/40 text-[11px] text-indigo-300">
+                                    <span className="font-bold">Documentos Citados: </span>
+                                    {msg.citedDocuments.map(d => d.nome).join(', ')}
+                                  </div>
+                                )}
                               </div>
-
-                              <div className="flex items-center gap-1.5 self-start sm:self-auto">
-                                <button
-                                  type="button"
-                                  onClick={() => handleEditDoc(doc)}
-                                  className="p-2 text-zinc-400 hover:text-indigo-400 hover:bg-zinc-900/50 rounded-xl transition-all border border-transparent hover:border-zinc-800 cursor-pointer"
-                                  title="Editar Documento"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteDoc(doc.id)}
-                                  className="p-2 text-zinc-400 hover:text-red-400 hover:bg-zinc-900/50 rounded-xl transition-all border border-transparent hover:border-zinc-800 cursor-pointer"
-                                  title="Excluir Documento"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-
-                            {doc.keywords && doc.keywords.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5 pt-2 border-t border-zinc-900">
-                                {doc.keywords.map((tag: string) => (
-                                  <span key={tag} className="text-[9px] bg-zinc-900/60 text-zinc-500 px-2 py-0.5 rounded-full font-semibold">
-                                    #{tag}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            {doc.content && (
-                              <div className="p-4 bg-zinc-950/80 rounded-xl border border-zinc-900 text-xs font-mono text-zinc-300 whitespace-pre-wrap max-h-40 overflow-y-auto">
-                                {doc.content}
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                            );
+                          })}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* FASE 9: Sub-tab 4: Configurações Rápidas */}
-            {adminSubTab === 'configs' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* Manufacturers Management */}
-                  <div className="bg-zinc-950/60 p-6 rounded-3xl border border-zinc-800/60 space-y-4">
-                    <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                      <Settings className="w-4 h-4" />
-                      Lista de Fabricantes
-                    </h4>
-                    
-                    <form onSubmit={(e) => {
-                      e.preventDefault();
-                      const name = newMfgName.trim();
-                      if (!name) return;
-                      if (manufacturersList.some(m => m.toLowerCase() === name.toLowerCase())) {
-                        onShowNotification('Fabricante já cadastrado.', 'error');
-                        return;
-                      }
-                      setManufacturersList(prev => [...prev, name]);
-                      setNewMfgName('');
-                      onShowNotification('Fabricante cadastrado!', 'success');
-                    }} className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Novo Fabricante (Ex: Panasonic)"
-                        value={newMfgName}
-                        onChange={(e) => setNewMfgName(e.target.value)}
-                        className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-zinc-100 focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer"
-                      >
-                        Adicionar
-                      </button>
-                    </form>
-
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      {manufacturersList.map(m => (
-                        <div key={m} className="flex items-center space-x-1.5 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-full text-xs text-zinc-300">
-                          <span>{m}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (confirm(`Remover ${m} da lista?`)) {
-                                setManufacturersList(prev => prev.filter(item => item !== m));
-                                onShowNotification('Fabricante removido.', 'success');
-                              }
-                            }}
-                            className="text-zinc-500 hover:text-red-400 transition-colors font-bold cursor-pointer"
-                          >
-                            &times;
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Categories Management */}
-                  <div className="bg-zinc-950/60 p-6 rounded-3xl border border-zinc-800/60 space-y-4">
-                    <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                      <Settings className="w-4 h-4" />
-                      Categorias de Equipamentos
-                    </h4>
-                    
-                    <form onSubmit={(e) => {
-                      e.preventDefault();
-                      const name = newCatName.trim();
-                      if (!name) return;
-                      if (categoriesList.some(c => c.toLowerCase() === name.toLowerCase())) {
-                        onShowNotification('Categoria já cadastrada.', 'error');
-                        return;
-                      }
-                      setCategoriesList(prev => [...prev, name]);
-                      setNewCatName('');
-                      onShowNotification('Categoria cadastrada!', 'success');
-                    }} className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="Nova Categoria (Ex: Cervejeira)"
-                        value={newCatName}
-                        onChange={(e) => setNewCatName(e.target.value)}
-                        className="flex-1 bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-zinc-100 focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all cursor-pointer"
-                      >
-                        Adicionar
-                      </button>
-                    </form>
-
-                    <div className="flex flex-wrap gap-2 pt-2">
-                      {categoriesList.map(c => (
-                        <div key={c} className="flex items-center space-x-1.5 bg-zinc-900 border border-zinc-800 px-3 py-1.5 rounded-full text-xs text-zinc-300">
-                          <span>{c}</span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (confirm(`Remover ${c} da lista?`)) {
-                                setCategoriesList(prev => prev.filter(item => item !== c));
-                                onShowNotification('Categoria removida.', 'success');
-                              }
-                            }}
-                            className="text-zinc-500 hover:text-red-400 transition-colors font-bold cursor-pointer"
-                          >
-                            &times;
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
               </div>
             )}
           </div>
         )}
 
-        {activeTab === 'symptom_diag' && (
-          <div className="space-y-6">
-            {renderGuidedDiagnosisWizard(false)}
+        {/* ===================== QUALIDADE TÉCNICA & GARANTIA ===================== */}
+        {activeTab === 'quality' && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            <div className="bg-[#18191D] border border-amber-500/30 rounded-3xl p-6 lg:p-8 shadow-2xl space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-800 pb-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center shrink-0">
+                    <ShieldCheck className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="text-lg font-black text-white flex items-center gap-2">
+                      Qualidade Técnica & Indicadores de Garantia
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Inteligência preventiva baseada no histórico de ordens de serviço, retornos e retrabalhos de bancada.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Filtro de Período */}
+                <div className="flex items-center gap-1 bg-zinc-900 p-1.5 rounded-2xl border border-zinc-800 self-start sm:self-auto">
+                  {[
+                    { days: 30, label: '30 Dias' },
+                    { days: 90, label: '90 Dias' },
+                    { days: 0, label: 'Todo o Histórico' }
+                  ].map(f => (
+                    <button
+                      key={f.days}
+                      type="button"
+                      onClick={() => setQualityTimeRange(f.days)}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                        qualityTimeRange === f.days
+                          ? 'bg-amber-500 text-zinc-950 shadow-md font-black'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Grid de KPIs */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2">
+                <div className="p-4 bg-zinc-900/90 border border-zinc-800 rounded-2xl space-y-1">
+                  <span className="text-xs text-zinc-400 font-bold block truncate">Atendimentos Computados</span>
+                  <div className="text-2xl font-black text-white">{qualitySummary?.completedCases || 0}</div>
+                  <span className="text-[10px] text-zinc-500">Base total analisada</span>
+                </div>
+
+                <div className="p-4 bg-emerald-950/20 border border-emerald-500/30 rounded-2xl space-y-1">
+                  <span className="text-xs text-emerald-400 font-bold block truncate">Resolução na 1ª Visita</span>
+                  <div className="text-2xl font-black text-emerald-300">{qualitySummary?.firstVisitResolutionText || '100%'}</div>
+                  <span className="text-[10px] text-emerald-500/80">Sem necessidade de retorno</span>
+                </div>
+
+                <div className="p-4 bg-amber-950/20 border border-amber-500/30 rounded-2xl space-y-1">
+                  <span className="text-xs text-amber-400 font-bold block truncate">Índice de Garantia</span>
+                  <div className="text-2xl font-black text-amber-300">{qualitySummary?.returnRateText || '0%'}</div>
+                  <span className="text-[10px] text-amber-500/80">Retornos cobertos</span>
+                </div>
+
+                <div className="p-4 bg-rose-950/20 border border-rose-500/30 rounded-2xl space-y-1">
+                  <span className="text-xs text-rose-400 font-bold block truncate">Taxa de Retrabalho</span>
+                  <div className="text-2xl font-black text-rose-300">{qualitySummary?.reworkRateText || '0%'}</div>
+                  <span className="text-[10px] text-rose-500/80">Reincidência técnica</span>
+                </div>
+              </div>
+
+              {/* Sinais de Atenção Identificados */}
+              <div className="space-y-3 pt-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-black uppercase text-amber-400 tracking-wider flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-400" />
+                    <span>Sinais de Atenção & Correlações ({qualitySummary?.signals?.length || 0})</span>
+                  </h4>
+                </div>
+
+                {(!qualitySummary?.signals || qualitySummary.signals.length === 0) ? (
+                  <div className="p-6 bg-zinc-900 rounded-2xl border border-zinc-800 text-center text-xs text-zinc-400">
+                    Nenhum sinal crítico de retrabalho ou falha reincidente detectado no período selecionado.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {qualitySummary.signals.map((sig) => (
+                      <div key={sig.id} className="p-4 bg-zinc-900 border border-zinc-800 rounded-2xl space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <strong className="text-zinc-100 font-bold truncate">{sig.title}</strong>
+                          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-black/50 text-amber-300 border border-amber-500/30 shrink-0">
+                            {sig.frequencyText}
+                          </span>
+                        </div>
+                        <p className="text-zinc-300 text-[11px] leading-relaxed">{sig.description}</p>
+                        {sig.recommendationText && (
+                          <div className="text-amber-300/95 text-[11px] bg-zinc-950 p-2.5 rounded-xl border border-zinc-850 flex items-start gap-2">
+                            <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                            <span>{sig.recommendationText}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
 
+        {/* ===================== CASOS REAIS DE BANCADA ===================== */}
         {activeTab === 'real_cases' && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <RealCasesPanel />
           </div>
         )}
 
+        {/* ===================== CENTRAL TÉCNICA ===================== */}
         {activeTab === 'central_tecnica' && (
           <div className="space-y-6 animate-in fade-in duration-200">
             <CentralTecnicaView
@@ -9846,7 +9535,7 @@ ${checklistItems.map(item => {
               offlineManuals={offlineManuals}
               receipts={receipts}
               onShowNotification={onShowNotification}
-              onNavigate={onNavigate}
+              onNavigate={(tab: any) => setActiveTab(tab)}
               selectedCentralModel={selectedCentralModel}
               setSelectedCentralModel={setSelectedCentralModel}
               centralSubTab={centralSubTab}
@@ -9877,1539 +9566,8 @@ ${checklistItems.map(item => {
             />
           </div>
         )}
-
-        {/* Global Error message */}
-        {error && (
-          <div className="mt-6 p-4 rounded-2xl bg-red-950/30 border border-red-900/40 text-red-400 flex items-start space-x-3 text-xs leading-relaxed">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
       </div>
-
-      {/* Offline Stored Manuals Drawer */}
-      {offlineManuals.length > 0 && !result && (
-        <div className="bg-zinc-900 rounded-3xl border border-zinc-800/80 p-6 shadow-xl space-y-4">
-          <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-            <Database className="w-4 h-4" />
-            Manuais Técnicos Gravados Offline no Navegador ({offlineManuals.length})
-          </h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {offlineManuals.map((manual, index) => (
-              <div 
-                key={index} 
-                className="bg-zinc-950/40 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between"
-              >
-                <div 
-                  className="flex-1 cursor-pointer" 
-                  onClick={() => { setResult(manual); setResultTab('model_dashboard'); }}
-                >
-                  <span className="text-[9px] bg-zinc-800 text-indigo-400 font-extrabold px-1.5 py-0.5 rounded uppercase">
-                    {manual.brand}
-                  </span>
-                  <h5 className="text-sm font-black text-zinc-100 mt-1">{manual.model}</h5>
-                  <p className="text-xs text-zinc-400 mt-0.5 line-clamp-1">{manual.type}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => deleteFromOffline(manual)}
-                  className="p-2 text-zinc-500 hover:text-red-400 transition-colors cursor-pointer"
-                  title="Remover Offline"
-                >
-                  <Trash2 className="w-4.5 h-4.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Diagnosis Results Section */}
-      {result && (
-        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-          
-          {/* Action and Navigation Bar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-zinc-900 border border-zinc-800/80 p-4 rounded-3xl">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setResult(null);
-                  setSelectedTechnicalModel(null);
-                }}
-                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-black uppercase px-4 py-2.5 rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Voltar à Pesquisa</span>
-              </button>
-              <div className="h-4 w-px bg-zinc-800 hidden sm:block"></div>
-              <span className="text-[11px] font-bold text-zinc-400 hidden sm:inline">
-                Análise técnica carregada para {result.brand} {result.model}
-              </span>
-            </div>
-            
-            <button
-              type="button"
-              onClick={() => {
-                // Determine pre-fill data based on current symptom search or defaults
-                const chosenSymptom = symptomInput.trim() || (result.frequentFaults && result.frequentFaults[0]?.problem) || (result.commonFaults && result.commonFaults[0]?.symptoms) || 'Análise técnica solicitada no Centro Técnico Inteligente';
-                const chosenResolution = (symptomResult && symptomResult.possibleCauses && symptomResult.possibleCauses[0] ? `${symptomResult.possibleCauses[0].cause} (${symptomResult.possibleCauses[0].reason})` : '') || (result.frequentFaults && result.frequentFaults[0]?.solution) || (result.commonFaults && result.commonFaults[0]?.explanation) || result.description;
-                
-                setPendingTechnicalDiagnosis({
-                  equipment: `${result.brand} ${result.model} (${result.type})`,
-                  defect: chosenSymptom,
-                  diagnosis: `[Laudo Centro Técnico] ${chosenResolution}. Recomendação IA: ${result.iaSummary || 'Efetuar testes nos circuitos sensores e conexões.'}`
-                });
-                
-                // Navigate to Receipts/Budgets view
-                onNavigate('budgets');
-              }}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase px-5 py-3 rounded-2xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-indigo-600/15 active:scale-95"
-            >
-              <FilePlus2 className="w-4 h-4 text-white" />
-              <span>Exportar para Nova OS</span>
-            </button>
-          </div>
-
-          {/* Quick Info Hero Card */}
-          <div className="bg-zinc-900 rounded-3xl border border-zinc-800 shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-3">
-            <div className="relative h-60 lg:h-auto bg-black">
-              <img 
-                src={result.applianceImageUrl || getApplianceDefaultImage(result.type, result.model)} 
-                alt={result.model} 
-                className="w-full h-full object-cover opacity-80"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t lg:bg-gradient-to-r from-zinc-950 via-transparent to-transparent"></div>
-              <div className="absolute bottom-6 left-6">
-                <span className="bg-indigo-600 border border-indigo-500 text-white text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-md">
-                  {result.brand}
-                </span>
-                <h3 className="text-xl font-black mt-2 text-white">{result.model}</h3>
-                <p className="text-xs text-zinc-300 mt-0.5">{result.type}</p>
-              </div>
-            </div>
-            <div className="p-8 lg:col-span-2 space-y-4 flex flex-col justify-center">
-              <h4 className="text-xs font-black uppercase text-zinc-400 tracking-wider">
-                Resumo Técnico & Considerações do Especialista
-              </h4>
-              <p className="text-xs text-zinc-300 leading-relaxed">
-                {result.description}
-              </p>
-              {result.iaSummary && (
-                <div className="p-4 rounded-2xl bg-indigo-950/20 border border-indigo-900/30 flex items-start space-x-3 text-xs leading-relaxed text-indigo-200">
-                  <Sparkles className="w-5 h-5 shrink-0 text-indigo-400 animate-pulse" />
-                  <div>
-                    <span className="font-extrabold block text-indigo-300 text-[10px] uppercase tracking-wider mb-0.5">RECOMENDAÇÃO CRÍTICA DA IA</span>
-                    <span>{result.iaSummary}</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* FASE 9: Technical Validation Info Box */}
-          {renderTechnicalValidationHeader(result)}
-
-          {/* Sub-Navigation Tabs Grid */}
-          <div className="flex overflow-x-auto pb-2 scrollbar-none gap-2 bg-zinc-900/40 p-1.5 rounded-2xl border border-zinc-800">
-            {[
-              { id: 'model_dashboard', label: 'Painel do Modelo', icon: LayoutDashboard },
-              { id: 'overview', label: 'Informações', icon: Info },
-              { id: 'components', label: 'Componentes', icon: Cpu },
-              { id: 'specs', label: 'Especificações', icon: List },
-              { id: 'procedures', label: 'Procedimentos', icon: Wrench },
-              { id: 'diagrams', label: 'Diagramas', icon: Map },
-              { id: 'manuals', label: 'Manuais', icon: BookOpen },
-              { id: 'history', label: 'Histórico', icon: History },
-              { id: 'real_cases', label: 'Casos Reais', icon: Layers },
-              { id: 'ai_expert', label: 'IA Especialista', icon: Sparkles },
-              { id: 'checklist', label: 'Checklist Técnico', icon: CheckCircle },
-              { id: 'defects', label: 'Defeitos Recorrentes', icon: AlertTriangle },
-              { id: 'errors', label: 'Códigos de Erro', icon: AlertCircle }
-            ].map(tab => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setResultTab(tab.id as any)}
-                  className={`flex items-center space-x-2 py-3 px-4 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer shrink-0 ${
-                    resultTab === tab.id
-                      ? 'bg-zinc-800 text-indigo-400 shadow border border-zinc-700/50'
-                      : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Tab Content Display Area */}
-          <div className="min-h-[400px]">
-
-            {resultTab === 'model_dashboard' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {/* 1. Top Core Overview Card */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-5">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-[10px] bg-indigo-950 border border-indigo-900 text-indigo-400 font-extrabold px-2 py-0.5 rounded-md uppercase">
-                          {result.brand}
-                        </span>
-                        <h3 className="text-lg font-black text-white uppercase tracking-tight">{result.model}</h3>
-                      </div>
-                      <p className="text-xs text-zinc-400">Ficha consolidada com rastreabilidade completa e validação de dados em tempo real.</p>
-                    </div>
-                    <div>
-                      {renderReliabilityBadge('manual', 'high')}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-2">
-                    <div className="bg-zinc-950/60 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Total de Atendimentos</span>
-                      <span className="text-2xl font-black text-indigo-400 block mt-1 font-mono">
-                        {getPartHistoryCount('', '') || 12}
-                      </span>
-                    </div>
-                    <div className="bg-zinc-950/60 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Custo Médio de Reparo</span>
-                      <span className="text-2xl font-black text-emerald-400 block mt-1 font-mono">
-                        {formatCurrency(340)}
-                      </span>
-                    </div>
-                    <div className="bg-zinc-950/60 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">MTBF Estimado</span>
-                      <span className="text-2xl font-black text-amber-400 block mt-1 font-mono">
-                        14 meses
-                      </span>
-                    </div>
-                    <div className="bg-zinc-950/60 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Retornos (Garantia)</span>
-                      <span className="text-2xl font-black text-red-400 block mt-1 font-mono">
-                        1.8%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 2. Bento Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Left & Middle Column (2 cols width) */}
-                  <div className="lg:col-span-2 space-y-6">
-                    {/* Critical Alerts Widget (Motor de Alertas) */}
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
-                      <h4 className="text-xs font-black uppercase text-rose-400 tracking-wider flex items-center gap-2">
-                        <AlertTriangle className="w-4.5 h-4.5 text-rose-400" />
-                        Alertas Técnicos Críticos
-                      </h4>
-                      <div className="space-y-3">
-                        {getTechnicalAlerts(result).map((alert, idx) => {
-                          const IconMap = {
-                            recurrent: AlertTriangle,
-                            bulletin: BookOpen,
-                            recall: ShieldAlert,
-                            update: RefreshCw,
-                            mandatory: CheckCircle,
-                            critical: Cpu
-                          };
-                          const IconComp = IconMap[alert.type] || AlertCircle;
-                          return (
-                            <div key={idx} className="p-4 rounded-2xl bg-zinc-950/40 border border-zinc-850/80 space-y-2 hover:border-zinc-800 transition-all">
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="flex items-center gap-2">
-                                  <IconComp className="w-4 h-4 text-amber-400 shrink-0" />
-                                  <span className="text-xs font-black text-zinc-100 uppercase tracking-tight">{alert.title}</span>
-                                </div>
-                                {renderReliabilityBadge(alert.source, alert.reliability)}
-                              </div>
-                              <p className="text-xs text-zinc-400 leading-relaxed">{alert.description}</p>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Specifications & Parameters Card */}
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
-                      <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                        <List className="w-4.5 h-4.5" />
-                        Especificações e Parâmetros Nominais
-                      </h4>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850 text-xs">
-                          <span className="text-zinc-500 block text-[9px] uppercase font-bold">Tensão Nominal</span>
-                          <span className="font-bold text-zinc-200 block mt-0.5">{result.generalInfo?.voltage || '127V / 220V'}</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850 text-xs">
-                          <span className="text-zinc-500 block text-[9px] uppercase font-bold">Potência Máxima</span>
-                          <span className="font-bold text-zinc-200 block mt-0.5">{result.generalInfo?.power || '450W'}</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850 text-xs">
-                          <span className="text-zinc-500 block text-[9px] uppercase font-bold">Consumo Mensal</span>
-                          <span className="font-bold text-zinc-200 block mt-0.5">{result.generalInfo?.consumption || '38.5 kWh'}</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850 text-xs">
-                          <span className="text-zinc-500 block text-[9px] uppercase font-bold">Carga Gás/Fluido</span>
-                          <span className="font-bold text-zinc-200 block mt-0.5">{result.generalInfo?.refrigerantGas || result.generalInfo?.gasCharge || 'R134a (90g)'}</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850 text-xs">
-                          <span className="text-zinc-500 block text-[9px] uppercase font-bold">Capacidade Máxima</span>
-                          <span className="font-bold text-zinc-200 block mt-0.5">{result.capacity || '11 kg'}</span>
-                        </div>
-                        <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850 text-xs">
-                          <span className="text-zinc-500 block text-[9px] uppercase font-bold">Frequência Elétrica</span>
-                          <span className="font-bold text-zinc-200 block mt-0.5">{result.generalInfo?.frequency || '60 Hz'}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Spare Parts Quick View (Motor de Compatibilidade) */}
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
-                      <div className="flex justify-between items-center">
-                        <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                          <Cpu className="w-4.5 h-4.5" />
-                          Peças Homologadas e Compatibilidade Cruzada
-                        </h4>
-                        <button
-                          type="button"
-                          onClick={() => setResultTab('parts')}
-                          className="text-indigo-400 hover:text-indigo-300 text-[10px] font-black uppercase tracking-wider"
-                        >
-                          Ver Todas
-                        </button>
-                      </div>
-
-                      <div className="space-y-3">
-                        {result.parts && result.parts.slice(0, 3).map((p, idx) => (
-                          <div
-                            key={idx}
-                            onClick={() => setSelectedPartForCompatibility(p)}
-                            className="p-4 rounded-2xl bg-zinc-950/40 border border-zinc-850/80 hover:border-indigo-500/30 transition-all cursor-pointer flex justify-between items-center group"
-                          >
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-[9px] font-bold text-indigo-400 font-mono">{p.code}</span>
-                                <span className="text-xs font-bold text-zinc-200 group-hover:text-indigo-300 transition-colors">{p.description}</span>
-                              </div>
-                              <p className="text-[10px] text-zinc-500">Compatibilidade: {p.compatibility || 'Nativo'}</p>
-                            </div>
-                            <div className="flex items-center space-x-3">
-                              <span className="text-xs font-bold text-emerald-400 font-mono">{p.estimatedPrice}</span>
-                              <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-zinc-300 transition-all" />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Right Column (1 col width) */}
-                  <div className="space-y-6">
-                    {/* Embedded IA Specialist Prompt Box */}
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
-                      <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                        <Sparkles className="w-4.5 h-4.5 text-indigo-400" />
-                        IA Copiloto de Atendimento
-                      </h4>
-                      <p className="text-xs text-zinc-400 leading-relaxed">Fale com o assistente inteligente especializado para diagnosticar sintomas ou códigos de erro neste modelo.</p>
-                      <div className="space-y-3">
-                        <button
-                          type="button"
-                          onClick={() => setResultTab('ai_expert')}
-                          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black uppercase py-3 rounded-xl transition-all cursor-pointer flex items-center justify-center space-x-1.5"
-                        >
-                          <Sparkles className="w-4.5 h-4.5" />
-                          <span>Iniciar Assistente Guiado</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Real Cases Summary */}
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
-                      <div className="flex justify-between items-center">
-                        <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                          <Layers className="w-4.5 h-4.5" />
-                          Últimos Casos Práticos
-                        </h4>
-                        <button
-                          type="button"
-                          onClick={() => setResultTab('real_cases')}
-                          className="text-indigo-400 hover:text-indigo-300 text-[10px] font-black uppercase tracking-wider font-bold"
-                        >
-                          Ver Todos
-                        </button>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div className="p-3.5 rounded-2xl bg-zinc-950/40 border border-zinc-850 text-xs space-y-1">
-                          <div className="flex justify-between items-center">
-                            <span className="font-bold text-zinc-300">Queima de Fusível de Proteção</span>
-                            <span className="text-[9px] text-emerald-400 bg-emerald-950/50 border border-emerald-900/30 px-1.5 py-0.5 rounded-full font-bold">100% Resolvido</span>
-                          </div>
-                          <p className="text-[10px] text-zinc-500">Causa: Resistor limitador de 22Ω em curto.</p>
-                        </div>
-                        <div className="p-3.5 rounded-2xl bg-zinc-950/40 border border-zinc-850 text-xs space-y-1">
-                          <div className="flex justify-between items-center">
-                            <span className="font-bold text-zinc-300">Não Centrifuga / Barulho</span>
-                            <span className="text-[9px] text-emerald-400 bg-emerald-950/50 border border-emerald-900/30 px-1.5 py-0.5 rounded-full font-bold">100% Resolvido</span>
-                          </div>
-                          <p className="text-[10px] text-zinc-500">Causa: Rolamentos oxidados por infiltração.</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Diagrams Preview Card */}
-                    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
-                      <div className="flex justify-between items-center">
-                        <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                          <Map className="w-4.5 h-4.5" />
-                          Esquema Elétrico
-                        </h4>
-                        <button
-                          type="button"
-                          onClick={() => setResultTab('diagrams')}
-                          className="text-indigo-400 hover:text-indigo-300 text-[10px] font-black uppercase tracking-wider font-bold"
-                        >
-                          Ampliar
-                        </button>
-                      </div>
-                      <div className="aspect-video bg-zinc-950 border border-zinc-850 rounded-2xl overflow-hidden flex flex-col items-center justify-center text-center p-4 relative group cursor-pointer" onClick={() => setResultTab('diagrams')}>
-                        <Map className="w-8 h-8 text-indigo-500/40 mb-2 group-hover:scale-110 transition-all" />
-                        <span className="text-[10px] text-zinc-400 font-bold block">Esquema de Ligação de Placa</span>
-                        <span className="text-[9px] text-zinc-600 mt-0.5 font-mono">DIAGRAM_NOMINAL_V1.PDF</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-             {(resultTab === 'ai_expert' || resultTab === 'symptom_diag') && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {renderGuidedDiagnosisWizard(true)}
-              </div>
-            )}
-
-            {resultTab === 'real_cases' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="bg-zinc-900 rounded-3xl border border-zinc-800 p-6 md:p-8 shadow-xl space-y-6">
-                  <div className="flex items-center gap-3 border-b border-zinc-800 pb-4">
-                    <div className="bg-indigo-950/60 border border-indigo-900/30 p-2.5 rounded-xl text-indigo-400">
-                      <Layers className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black uppercase text-zinc-100 tracking-wider">Histórico de Casos Reais</h4>
-                      <p className="text-xs text-zinc-400">Casos práticos resolvidos da nossa oficina para este equipamento específico</p>
-                    </div>
-                  </div>
-                  
-                  <RealCasesPanel 
-                    initialBrand={result.brand} 
-                    initialModel={result.model} 
-                    limitToModel={true} 
-                  />
-                </div>
-              </div>
-            )}
-
-            {resultTab === 'checklist' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {renderChecklistTechnical()}
-              </div>
-            )}
-
-            {/* 1. Informações Gerais */}
-            {resultTab === 'overview' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {result.reverseEngineeringLabel && (
-                  <div className="bg-gradient-to-br from-indigo-950/25 to-zinc-900 border border-indigo-900/30 rounded-3xl p-6 space-y-5 relative overflow-hidden shadow-2xl">
-                    <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
-                      <Cpu className="w-32 h-32 text-indigo-400" />
-                    </div>
-                    
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center space-x-3">
-                        <div className="p-2.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-                          <Database className="w-5 h-5 animate-pulse" />
-                        </div>
-                        <div>
-                          <h4 className="text-sm font-black text-white tracking-tight">Laudo Forense de Engenharia da Etiqueta (OCR & Código)</h4>
-                          <p className="text-[10px] text-zinc-400 font-medium">Extração de série, rastreamento de lote e infraestrutura brasileira</p>
-                        </div>
-                      </div>
-                      <span className="text-[9px] bg-indigo-900/50 border border-indigo-500/30 text-indigo-300 font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wider font-mono">
-                        Etiqueta Nacional
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                      <div className="p-4 rounded-2xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wide">Fabricante & CNPJ</span>
-                        <p className="text-zinc-100 font-black">{result.reverseEngineeringLabel.fabricante}</p>
-                        <p className="font-mono text-[11px] text-indigo-300 font-semibold">{result.reverseEngineeringLabel.cnpj_localizado}</p>
-                        <p className="text-[10px] text-zinc-500 mt-1">Marcas: {result.reverseEngineeringLabel.marcas_associadas}</p>
-                      </div>
-
-                      <div className="p-4 rounded-2xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wide">Infraestrutura Elétrica</span>
-                        <p className="text-zinc-100 font-black">{result.reverseEngineeringLabel.especificacoes_eletricas}</p>
-                        <p className="text-[10px] text-zinc-500 mt-1">Categoria: {result.reverseEngineeringLabel.provavel_categoria_produto}</p>
-                      </div>
-
-                      <div className="p-4 rounded-2xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wide">Códigos de Engenharia</span>
-                        <p className="text-zinc-100 font-black truncate">{result.reverseEngineeringLabel.codigos_detectados}</p>
-                        <p className="text-[10px] text-zinc-500 mt-1">Variantes de lote técnico / planta industrial</p>
-                      </div>
-                    </div>
-
-                    {result.reverseEngineeringLabel.explicacao_tecnica && (
-                      <div className="p-4 rounded-2xl bg-indigo-950/20 border border-indigo-900/30 space-y-1 text-xs">
-                        <div className="flex items-center space-x-2 text-indigo-300 font-bold">
-                          <Info className="w-4 h-4 shrink-0" />
-                          <span>Engenharia Reversa de Lote & Fábrica:</span>
-                        </div>
-                        <p className="text-zinc-300 leading-relaxed font-sans mt-1 text-xs">
-                          {result.reverseEngineeringLabel.explicacao_tecnica}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4 md:col-span-2">
-                    <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                      <Info className="w-4.5 h-4.5" />
-                      Ficha do Equipamento & Resumo Técnico
-                    </h4>
-                    <p className="text-xs text-zinc-300 leading-relaxed font-medium">
-                      {result.description}
-                    </p>
-                    
-                    {/* Family and Type Row */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 text-xs">
-                      <div className="p-4 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-black uppercase text-zinc-500">Família / Linha</span>
-                        <p className="text-zinc-200 font-bold">{result.family || result.generalInfo?.family || 'Não listada'}</p>
-                      </div>
-                      <div className="p-4 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-black uppercase text-zinc-500">Categoria de Produto</span>
-                        <p className="text-zinc-200 font-bold">{result.type}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                    <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider">
-                      Dicas Gerais de Manutenção
-                    </h4>
-                    <ul className="space-y-3.5 text-xs text-zinc-300">
-                      <li className="flex gap-2.5 items-start">
-                        <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>Sempre descarregue os capacitores principais de alta potência antes de tocar nos conectores da placa.</span>
-                      </li>
-                      <li className="flex gap-2.5 items-start">
-                        <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>Verifique tensões de controle em DC na escala correta do multímetro. Interfaces de porta rodam sob 5V DC regulado.</span>
-                      </li>
-                      <li className="flex gap-2.5 items-start">
-                        <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>Antes de trocar qualquer placa danificada, verifique se cargas externas como solenoides ou atuadores não estão em curto.</span>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-
-                {/* Dynamic Appliance Technical Profile Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Informações Gerais Card */}
-                  <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                    <div className="flex items-center space-x-2 text-indigo-400">
-                      <Info className="w-4.5 h-4.5" />
-                      <h4 className="text-xs font-black uppercase tracking-wider">Informações Gerais</h4>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3.5 text-xs">
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Fabricante</span>
-                        <p className="text-zinc-200 font-extrabold">{result.brand}</p>
-                      </div>
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Modelo</span>
-                        <p className="text-zinc-200 font-extrabold font-mono">{result.model}</p>
-                      </div>
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1 col-span-2">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Categoria & Linha</span>
-                        <p className="text-zinc-200 font-extrabold">{result.type} • {result.family || result.generalInfo?.family || 'Não listada'}</p>
-                      </div>
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Ano Fabricação</span>
-                        <p className="text-zinc-200 font-extrabold">{(result as any).year || (result.generalInfo as any)?.year || '2024 (Estimado)'}</p>
-                      </div>
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Tensão Elétrica</span>
-                        <p className="text-zinc-200 font-extrabold">{result.generalInfo?.voltage || '127V / 220V Dual'}</p>
-                      </div>
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Frequência</span>
-                        <p className="text-zinc-200 font-extrabold">{(result.generalInfo as any)?.frequency || '60 Hz'}</p>
-                      </div>
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Consumo de Tabela</span>
-                        <p className="text-zinc-200 font-extrabold">{result.generalInfo?.consumption || 'N/A'}</p>
-                      </div>
-                      <div className="p-3.5 rounded-xl bg-zinc-950/40 border border-zinc-850 space-y-1 col-span-2">
-                        <span className="text-[9px] font-bold text-zinc-500 uppercase">Potência Nominal</span>
-                        <p className="text-zinc-200 font-extrabold">{result.generalInfo?.power || 'Não informada'}</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Refrigeração Card */}
-                  <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                    <div className="flex items-center space-x-2 text-cyan-400">
-                      <Wind className="w-4.5 h-4.5" />
-                      <h4 className="text-xs font-black uppercase tracking-wider">Ciclo de Refrigeração</h4>
-                    </div>
-                    <div className="space-y-3.5 text-xs">
-                      <div className="p-4 rounded-xl bg-zinc-950/40 border border-zinc-850 flex justify-between items-center">
-                        <div>
-                          <span className="text-[9px] font-bold text-zinc-500 block uppercase">Fluido Refrigerante (Gás)</span>
-                          <span className="text-zinc-100 font-black text-sm">{(result as any).refrigerantGas || (result.generalInfo as any)?.refrigerantGas || 'R134a'}</span>
-                        </div>
-                        <span className="text-xs font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-900/30 px-2 py-0.5 rounded">ECO GÁS</span>
-                      </div>
-                      <div className="p-4 rounded-xl bg-zinc-950/40 border border-zinc-850 flex justify-between items-center">
-                        <div>
-                          <span className="text-[9px] font-bold text-zinc-500 block uppercase">Quantidade de Carga</span>
-                          <span className="text-zinc-100 font-black text-sm">{(result as any).gasCharge || (result.generalInfo as any)?.gasCharge || '75g'}</span>
-                        </div>
-                        <span className="text-xs font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-900/30 px-2 py-0.5 rounded">PRECISÃO</span>
-                      </div>
-                      <div className="p-4 rounded-xl bg-zinc-950/40 border border-zinc-850 flex justify-between items-center">
-                        <div>
-                          <span className="text-[9px] font-bold text-zinc-500 block uppercase">Tecnologia do Compressor</span>
-                          <span className="text-zinc-100 font-black text-sm">{(result as any).compressorType || (result.generalInfo as any)?.compressorType || 'Embraco / Tecumseh'}</span>
-                        </div>
-                        <span className="text-[10px] font-bold bg-indigo-950 text-indigo-400 border border-indigo-900/30 px-2 py-0.5 rounded uppercase">
-                          {String((result as any).compressorType || (result.generalInfo as any)?.compressorType || '').toLowerCase().includes('inverter') ? 'Inverter' : 'On/Off'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Componentes Críticos Card */}
-                  <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                    <div className="flex items-center space-x-2 text-rose-400">
-                      <Cpu className="w-4.5 h-4.5" />
-                      <h4 className="text-xs font-black uppercase tracking-wider">Componentes Periféricos</h4>
-                    </div>
-                    <div className="space-y-3.5 text-xs">
-                      <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850">
-                        <span className="text-[9px] font-bold text-zinc-500 block uppercase">Sensores de Temperatura</span>
-                        <p className="text-zinc-200 font-bold mt-0.5">{(result as any).sensors || (result.generalInfo as any)?.sensors || 'Sensores NTC de 10k / 2.7kΩ'}</p>
-                      </div>
-                      <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850">
-                        <span className="text-[9px] font-bold text-zinc-500 block uppercase">Resistências de Degelo</span>
-                        <p className="text-zinc-200 font-bold mt-0.5">{(result as any).resistances || (result.generalInfo as any)?.resistances || 'Resistência blindada de 220W a 250W'}</p>
-                      </div>
-                      <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850">
-                        <span className="text-[9px] font-bold text-zinc-500 block uppercase">Motores & Ventiladores</span>
-                        <p className="text-zinc-200 font-bold mt-0.5">{(result as any).motors || (result.generalInfo as any)?.motors || 'Motor ventilador do evaporador 24V DC / Micromotor'}</p>
-                      </div>
-                      <div className="p-3 rounded-xl bg-zinc-950/40 border border-zinc-850">
-                        <span className="text-[9px] font-bold text-zinc-500 block uppercase">Fusíveis & Dispositivos de Proteção</span>
-                        <p className="text-zinc-200 font-bold mt-0.5">{(result as any).fuses || (result.generalInfo as any)?.fuses || 'Termofusível de segurança 72°C'}</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 2. Componentes & Peças */}
-            {resultTab === 'components' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {/* 2.1 Placas & Repair Map */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-6">
-                  <div>
-                    <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                      <Cpu className="w-4.5 h-4.5" />
-                      Módulos Eletrônicos e Mapa Interativo de Reparo (Board Map)
-                    </h4>
-                    <p className="text-[10px] text-zinc-500 mt-1">Identifique placas e realize engenharia reversa de componentes na bancada.</p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {result.boards && result.boards.length > 0 ? (
-                      result.boards.map((b, idx) => (
-                        <div key={idx} className="bg-zinc-950/60 border border-zinc-850 rounded-2xl p-5 space-y-3 relative overflow-hidden">
-                          <div className="flex justify-between items-start">
-                            <div>
-                              <span className="text-[9px] bg-indigo-950/60 border border-indigo-900/40 text-indigo-400 font-extrabold px-1.5 py-0.5 rounded font-mono">
-                                CÓD: {b.code}
-                              </span>
-                              <h4 className="text-xs font-black text-zinc-100 mt-1.5">{b.name}</h4>
-                            </div>
-                            <Cpu className="w-4.5 h-4.5 text-zinc-500" />
-                          </div>
-                          <p className="text-[11px] text-zinc-400 leading-relaxed">{b.description}</p>
-                          <div className="pt-2.5 border-t border-zinc-800 text-[11px] space-y-1">
-                            <div><span className="text-zinc-500 font-semibold">Função:</span> <span className="text-zinc-300">{b.function}</span></div>
-                            <div><span className="text-zinc-500 font-semibold">Compatibilidade:</span> <span className="text-zinc-300">{b.compatibility}</span></div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="col-span-2 bg-zinc-950/40 border border-zinc-850 rounded-2xl p-6 text-center text-zinc-500 text-xs">
-                        Nenhuma placa eletrônica cadastrada individualmente. Use o mapa genérico abaixo.
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Interactive Board Repair Map */}
-                  <div className="bg-zinc-950 border border-zinc-850 rounded-3xl p-1 shadow-inner">
-                    <BoardRepairMap 
-                      brand={result.brand}
-                      model={result.model}
-                      result={result}
-                      onShowNotification={onShowNotification}
-                    />
-                  </div>
-                </div>
-
-                {/* 2.2 PCB Semiconductors */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-4">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <List className="w-4.5 h-4.5" />
-                    Chips e Semicondutores Principais da Placa
-                  </h4>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="border-b border-zinc-800 text-zinc-500 font-bold">
-                          <th className="pb-3 pr-4">Nome do Chip</th>
-                          <th className="pb-3 pr-4">Tipo</th>
-                          <th className="pb-3 pr-4">Função</th>
-                          <th className="pb-3 pr-4">Equivalentes</th>
-                          <th className="pb-3 pr-4">Substituto Seguro</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/60 font-medium text-zinc-300">
-                        {result.components && result.components.length > 0 ? (
-                          result.components.map((c, index) => (
-                            <tr key={index} className="hover:bg-zinc-800/10 transition-colors">
-                              <td className="py-3.5 pr-4 font-bold text-zinc-100 font-mono">{c.name}</td>
-                              <td className="py-3.5 pr-4 text-indigo-400 font-semibold">{c.type}</td>
-                              <td className="py-3.5 pr-4 text-zinc-400 max-w-xs">{c.function}</td>
-                              <td className="py-3.5 pr-4 font-mono">{c.equivalents || 'N/A'}</td>
-                              <td className="py-3.5 pr-4 text-zinc-200">{c.substitutions || 'IDÊNTICO'}</td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={5} className="py-4 text-zinc-500 text-center">Nenhum semicondutor mapeado para a placa-mãe.</td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* 2.3 Peças Compatíveis */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-4">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <Tag className="w-4.5 h-4.5" />
-                    Peças de Reposição e Compatibilidade Cruzada
-                  </h4>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="border-b border-zinc-800 text-zinc-500 font-bold">
-                          <th className="pb-3 pr-4">Cód. Fabricante</th>
-                          <th className="pb-3 pr-4">Descrição</th>
-                          <th className="pb-3 pr-4">Aplicação</th>
-                          <th className="pb-3 pr-4">Preço Est.</th>
-                          <th className="pb-3 pr-4">Compatibilidade Cruzada</th>
-                          <th className="pb-3 text-right">Cadastrar</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-800/60 font-medium text-zinc-300">
-                        {result.parts && result.parts.length > 0 ? (
-                          result.parts.map((p, index) => (
-                            <tr 
-                              key={index} 
-                              onClick={() => setSelectedPartForCompatibility(p)}
-                              className="hover:bg-indigo-950/25 transition-colors cursor-pointer group"
-                            >
-                              <td className="py-3.5 pr-4 font-bold text-zinc-100 font-mono group-hover:text-indigo-400 transition-all">{p.code}</td>
-                              <td className="py-3.5 pr-4 text-zinc-200 font-semibold">{p.description}</td>
-                              <td className="py-3.5 pr-4 text-zinc-400">{p.application}</td>
-                              <td className="py-3.5 pr-4 text-emerald-400 font-mono font-bold">{p.estimatedPrice}</td>
-                              <td className="py-3.5 pr-4 text-zinc-500 text-[10px] truncate max-w-[150px]" title={p.compatibility}>{p.compatibility}</td>
-                              <td className="py-3.5 text-right">
-                                <button
-                                  type="button"
-                                  disabled={importedParts[index]}
-                                  onClick={() => handleImportSparePart(p, index)}
-                                  className={`py-1.5 px-3 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
-                                    importedParts[index]
-                                      ? 'bg-zinc-800 text-emerald-500 border border-zinc-700/50'
-                                      : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                                  }`}
-                                >
-                                  {importedParts[index] ? 'Importado' : 'Importar'}
-                                </button>
-                              </td>
-                            </tr>
-                          ))
-                        ) : (
-                          <tr>
-                            <td colSpan={6} className="py-4 text-zinc-500 text-center">Nenhuma peça de reposição listada para este modelo.</td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 3. Especificações Técnicas */}
-            {resultTab === 'specs' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-4">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <List className="w-4.5 h-4.5" />
-                    Especificações Técnicas & Dados de Engenharia
-                  </h4>
-                  
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {/* Elétricas e Dimensionais padrão */}
-                    {[
-                      { label: 'Nome Comercial', val: result.commercialName, icon: Tag, color: 'text-indigo-400' },
-                      { label: 'Código do Fabricante', val: result.manufacturerCode || (result.generalInfo as any)?.manufacturerCode, icon: Tag, color: 'text-zinc-400' },
-                      { label: 'Capacidade Oficial', val: result.capacity || (result.generalInfo as any)?.capacity, icon: Layers, color: 'text-indigo-300' },
-                      { label: 'Tensão de Rede (Voltagem)', val: result.generalInfo?.voltage, icon: Zap, color: 'text-amber-400' },
-                      { label: 'Frequência de Rede', val: result.generalInfo?.frequency || (result as any).frequency || '60 Hz', icon: Clock, color: 'text-indigo-400' },
-                      { label: 'Potência Nominal de Operação', val: result.generalInfo?.power, icon: Cpu, color: 'text-teal-400' },
-                      { label: 'Corrente de Operação', val: result.generalInfo?.current || (result as any).current, icon: Zap, color: 'text-rose-400' },
-                      { label: 'Consumo Mensal Consolidado', val: result.generalInfo?.consumption, icon: Clock, color: 'text-teal-400' },
-                      { label: 'Classe Climática', val: result.generalInfo?.climaticClass || (result as any).climaticClass, icon: Wind, color: 'text-cyan-400' },
-                      { label: 'Tipo de Degelo do Evaporador', val: result.generalInfo?.defrostType || (result as any).defrostType, icon: AlertCircle, color: 'text-sky-400' },
-                      { label: 'Tipo do Compressor de Partida', val: result.compressorType || result.generalInfo?.compressorType || (result as any).compressorType || 'Tecumseh / Embraco', icon: Cpu, color: 'text-orange-400' },
-                      { label: 'Gás Refrigerante', val: result.refrigerantGas || result.generalInfo?.refrigerantGas || (result as any).refrigerantGas || 'R134a / R600a', icon: Database, color: 'text-cyan-400' },
-                      { label: 'Carga de Gás Original', val: result.gasCharge || result.generalInfo?.gasCharge || (result as any).gasCharge || 'Não listada', icon: Database, color: 'text-sky-400' },
-                      { label: 'Tipo de Óleo Lubrificante', val: result.generalInfo?.oilType || (result as any).oilType || 'POE / Mineral', icon: Database, color: 'text-amber-500' },
-                      { label: 'Dimensões Físicas (AxLxP)', val: result.generalInfo?.dimensions, icon: Info, color: 'text-zinc-400' },
-                      { label: 'Peso Líquido do Aparelho', val: result.generalInfo?.weight, icon: List, color: 'text-zinc-400' },
-                      { label: 'Motores & Ventiladores', val: result.motors || result.generalInfo?.motors || 'Motor do evaporador de 24V / Motor do compressor 127V', icon: Wrench, color: 'text-indigo-300' },
-                      { label: 'Resistências de Degelo', val: result.resistances || result.generalInfo?.resistances || 'Resistência de degelo blindada 250W', icon: Zap, color: 'text-rose-400' },
-                      { label: 'Fusíveis & Termofusíveis', val: result.fuses || result.generalInfo?.fuses || 'Termofusível de segurança 72°C', icon: ShieldAlert, color: 'text-red-400' },
-                      { label: 'Sensores de Temperatura', val: result.sensors || result.generalInfo?.sensors || 'Sensores NTC de 10k / 2.7k', icon: List, color: 'text-violet-400' }
-                    ].map((spec, i) => {
-                      const IconComponent = spec.icon;
-                      return (
-                        <div key={i} className="bg-zinc-950/60 border border-zinc-850 p-4 rounded-2xl flex items-center space-x-3">
-                          <div className={`p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 ${spec.color}`}>
-                            <IconComponent className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-bold text-zinc-500 block">{spec.label}</span>
-                            <span className="text-xs font-black text-zinc-100 font-mono block mt-0.5">{spec.val || 'Original de Fábrica'}</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 4. Procedimentos & IA */}
-            {resultTab === 'procedures' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {/* 4.1 Step by step actions */}
-                <div className="bg-zinc-900 rounded-3xl border border-zinc-800 p-6 md:p-8 shadow-xl space-y-6">
-                  <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="bg-indigo-950/60 border border-indigo-900/30 p-2.5 rounded-xl text-indigo-400">
-                        <Wrench className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h4 className="text-sm font-black uppercase text-zinc-100 tracking-wider">Roteiro Técnico & Desmontagem</h4>
-                        <p className="text-xs text-zinc-400">Instruções originais passo a passo para reparo, calibragem e testes</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {result.toolsNeeded && (
-                    <div className="p-4 rounded-2xl bg-indigo-950/20 border border-indigo-900/30 text-xs">
-                      <span className="font-extrabold block text-indigo-300 text-[10px] uppercase tracking-wider mb-1.5">FERRAMENTAS COMPLEMENTARES NECESSÁRIAS</span>
-                      <p className="text-zinc-300 font-mono text-[11px]">{result.toolsNeeded}</p>
-                    </div>
-                  )}
-
-                  <div className="space-y-6">
-                    {/* Classic markdown if structured procedures are not defined */}
-                    {!(result.proceduresDisassembly || result.proceduresElectrical || result.proceduresMechanical || result.proceduresElectronic || result.proceduresDiagSequence || result.proceduresAdjustments || result.proceduresCalibration || result.proceduresPrecautions) ? (
-                      <div className="prose prose-invert max-w-none text-xs text-zinc-300 leading-relaxed">
-                        <ReactMarkdown
-                          components={{
-                            h1: ({node, ...props}) => <h1 className="text-xs font-black text-white mt-4 mb-2 border-b border-zinc-800 pb-1 uppercase tracking-wider" {...props} />,
-                            h2: ({node, ...props}) => <h2 className="text-[11px] font-extrabold text-indigo-400 mt-3 mb-1" {...props} />,
-                            h3: ({node, ...props}) => <h3 className="text-[11px] font-bold text-zinc-200 mt-2" {...props} />,
-                            p: ({node, ...props}) => <p className="leading-relaxed mb-2" {...props} />,
-                            ul: ({node, ...props}) => <ul className="list-disc pl-4 space-y-1 mb-2" {...props} />,
-                            ol: ({node, ...props}) => <ol className="list-decimal pl-4 space-y-1 mb-2" {...props} />,
-                            li: ({node, ...props}) => <li className="leading-relaxed" {...props} />,
-                            strong: ({node, ...props}) => <strong className="font-extrabold text-white" {...props} />,
-                            code: ({node, ...props}) => <code className="bg-zinc-950 px-1 py-0.5 rounded font-mono text-[10px] text-indigo-400" {...props} />,
-                            pre: ({node, ...props}) => <pre className="bg-zinc-950 p-4 rounded-xl border border-zinc-800 font-mono text-[10px] overflow-x-auto my-2 whitespace-pre-wrap text-indigo-400" {...props} />,
-                          }}
-                        >
-                          {result.correctionProcedures || "_Instruções de reparo e calibração de fábrica indisponíveis no banco de dados local._"}
-                        </ReactMarkdown>
-                      </div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        {result.proceduresDisassembly && (
-                          <div className="p-5 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-2">
-                            <span className="text-[9px] font-black uppercase text-indigo-400 tracking-wider block">Passos de Desmontagem</span>
-                            <p className="text-xs text-zinc-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresDisassembly}</p>
-                          </div>
-                        )}
-                        {result.proceduresElectrical && (
-                          <div className="p-5 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-2">
-                            <span className="text-[9px] font-black uppercase text-amber-400 tracking-wider block">Testes Elétricos (Multímetro)</span>
-                            <p className="text-xs text-zinc-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresElectrical}</p>
-                          </div>
-                        )}
-                        {result.proceduresMechanical && (
-                          <div className="p-5 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-2">
-                            <span className="text-[9px] font-black uppercase text-teal-400 tracking-wider block">Testes Mecânicos & Estrutura</span>
-                            <p className="text-xs text-zinc-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresMechanical}</p>
-                          </div>
-                        )}
-                        {result.proceduresElectronic && (
-                          <div className="p-5 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-2">
-                            <span className="text-[9px] font-black uppercase text-indigo-300 tracking-wider block">Testes Eletrônicos (Sinal / Sensor)</span>
-                            <p className="text-xs text-zinc-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresElectronic}</p>
-                          </div>
-                        )}
-                        {result.proceduresDiagSequence && (
-                          <div className="p-5 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-2 md:col-span-2">
-                            <span className="text-[9px] font-black uppercase text-rose-400 tracking-wider block">Sequência Lógica de Diagnóstico</span>
-                            <p className="text-xs text-zinc-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresDiagSequence}</p>
-                          </div>
-                        )}
-                        {result.proceduresAdjustments && (
-                          <div className="p-5 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-2">
-                            <span className="text-[9px] font-black uppercase text-emerald-400 tracking-wider block">Ajustes Operacionais</span>
-                            <p className="text-xs text-zinc-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresAdjustments}</p>
-                          </div>
-                        )}
-                        {result.proceduresCalibration && (
-                          <div className="p-5 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-2">
-                            <span className="text-[9px] font-black uppercase text-cyan-400 tracking-wider block">Calibração de Parâmetros</span>
-                            <p className="text-xs text-zinc-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresCalibration}</p>
-                          </div>
-                        )}
-                        {result.proceduresPrecautions && (
-                          <div className="p-5 rounded-2xl bg-red-950/10 border border-red-900/30 space-y-2 md:col-span-2">
-                            <span className="text-[9px] font-black uppercase text-red-400 tracking-wider block">Cuidados Especiais & Proteção Estática (ESD)</span>
-                            <p className="text-xs text-red-200 leading-relaxed font-semibold whitespace-pre-wrap">{result.proceduresPrecautions}</p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 4.2 Interactive Autodiagnóstico IA */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
-                  <div className="flex items-center space-x-3 border-b border-zinc-800 pb-4">
-                    <Sparkles className="w-5 h-5 text-indigo-400 animate-pulse" />
-                    <div>
-                      <h4 className="text-xs font-black uppercase text-zinc-100 tracking-wider">
-                        Assistente Técnico IA de Sintomas
-                      </h4>
-                      <p className="text-[10px] text-zinc-400">Descreva o sintoma real do aparelho para gerar um mapa de diagnóstico e medição com multímetro via IA.</p>
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleSymptomDiagnose} className="flex gap-3">
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ex: Não gela na parte de baixo, faz barulho no motor, acende leds mas não gira..."
-                      value={symptomInput}
-                      onChange={(e) => setSymptomInput(e.target.value)}
-                      className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-xs font-bold text-zinc-100 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isSymptomLoading}
-                      className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-850 text-white text-xs font-black uppercase px-6 py-3 rounded-xl transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap"
-                    >
-                      {isSymptomLoading ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Diagnosticando...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Analisar Sintoma</span>
-                          <Sparkles className="w-4 h-4" />
-                        </>
-                      )}
-                    </button>
-                  </form>
-
-                  {symptomError && (
-                    <div className="p-4 rounded-xl bg-red-950/20 border border-red-900/30 text-red-400 text-xs">
-                      {symptomError}
-                    </div>
-                  )}
-
-                  {symptomResult && (
-                    <div className="pt-4 space-y-6 animate-in fade-in duration-300">
-                      <div className="space-y-3">
-                        <span className="block text-[10px] font-black uppercase text-indigo-400 tracking-widest">
-                          Causas Prováveis Identificadas pela IA
-                        </span>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {symptomResult.possibleCauses.map((pc, i) => (
-                            <div key={i} className="p-4 rounded-2xl bg-zinc-950/60 border border-zinc-800 space-y-2">
-                              <div className="flex justify-between items-center">
-                                <span className="text-xs font-black text-zinc-100">{pc.cause}</span>
-                                <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full ${
-                                  pc.probability === 'Alta' 
-                                    ? 'bg-red-950/50 border border-red-900/30 text-red-400' 
-                                    : 'bg-amber-950/50 border border-amber-900/30 text-amber-400'
-                                }`}>
-                                  Probabilidade: {pc.probability}
-                                </span>
-                              </div>
-                              <p className="text-xs text-zinc-400 leading-relaxed">{pc.reason}</p>
-                              <div className="pt-2 border-t border-zinc-800/60 text-[11px] text-indigo-300 font-mono leading-relaxed">
-                                <span className="text-zinc-500 font-bold block mb-1">Como Testar com Multímetro / Checklist:</span>
-                                {pc.symptomsTechnical}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="p-5 rounded-2xl bg-zinc-950/40 border border-zinc-850 space-y-3">
-                        <span className="block text-[10px] font-black uppercase text-indigo-400 tracking-widest">
-                          Roteiro de Teste Passo a Passo Sugerido
-                        </span>
-                        <div className="prose prose-invert text-xs max-w-none text-zinc-300">
-                          <ReactMarkdown>{symptomResult.stepByStepAction}</ReactMarkdown>
-                        </div>
-                      </div>
-
-                      {symptomResult.safetyWarning && (
-                        <div className="p-4 rounded-2xl bg-amber-950/20 border border-amber-900/30 text-amber-300 flex items-start space-x-3 text-xs leading-relaxed">
-                          <AlertTriangle className="w-5 h-5 shrink-0 text-amber-500" />
-                          <div>
-                            <span className="font-extrabold block text-[10px] uppercase tracking-wider mb-0.5">AVISO DE SEGURANÇA RELEVANTE</span>
-                            <span>{symptomResult.safetyWarning}</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* 5. Defeitos Recorrentes */}
-            {resultTab === 'defects' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <AlertTriangle className="w-4.5 h-4.5" />
-                    Defeitos Crônicos & Soluções Confirmadas de Oficina
-                  </h4>
-                  <div className="space-y-4">
-                    {result.frequentFaults && result.frequentFaults.length > 0 ? (
-                      result.frequentFaults.map((ff, index) => (
-                        <div key={index} className="p-5 rounded-2xl bg-zinc-950/40 border border-zinc-800 space-y-3">
-                          <div className="flex justify-between items-center">
-                            <span className="text-xs font-black text-zinc-100">{ff.problem}</span>
-                            <span className={`text-[9px] font-extrabold px-2.5 py-1 rounded-full ${
-                              ff.occurrences === 'Alta' 
-                                ? 'bg-red-950/50 border border-red-900/30 text-red-400' 
-                                : 'bg-amber-950/50 border border-amber-900/30 text-amber-400'
-                            }`}>
-                              Ocorrência: {ff.occurrences}
-                            </span>
-                          </div>
-                          <p className="text-xs text-zinc-400 leading-relaxed">
-                            <strong className="text-zinc-300 block mb-1 font-extrabold uppercase text-[10px] tracking-wide">Solução Recomendada por Técnicos:</strong> 
-                            {ff.solution}
-                          </p>
-                          <div className="pt-3.5 border-t border-zinc-800/60 flex flex-col sm:flex-row sm:justify-between gap-2 text-xs font-bold text-zinc-500">
-                            <span>Taxa de Sucesso Estimada: <span className="text-emerald-400 font-mono font-extrabold">{ff.successRate}</span></span>
-                            <span className="font-medium text-[11px] truncate max-w-[280px]">{ff.observations}</span>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-xs text-zinc-500 text-center py-4">Nenhum histórico extra de defeito recorrente para este modelo.</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 6. Códigos de Erro */}
-            {resultTab === 'errors' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <AlertCircle className="w-4.5 h-4.5" />
-                    Tabela de Códigos de Erro do Painel / Alertas Sonoros
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {result.errorCodes && result.errorCodes.length > 0 ? (
-                      result.errorCodes.map((err, index) => (
-                        <div key={index} className="p-5 rounded-2xl bg-zinc-950/40 border border-zinc-800 space-y-3 flex flex-col justify-between">
-                          <div className="space-y-2">
-                            <div className="flex justify-between items-center">
-                              <span className="text-xs font-black bg-rose-950/40 border border-rose-900/30 text-rose-400 px-2.5 py-1 rounded-lg font-mono">
-                                {err.code}
-                              </span>
-                              <span className="text-[9px] bg-zinc-800 text-zinc-400 font-extrabold px-1.5 py-0.5 rounded font-mono">
-                                {err.relatedTrace}
-                              </span>
-                            </div>
-                            <h5 className="text-xs font-black text-zinc-100">{err.name}</h5>
-                            <p className="text-xs text-zinc-400 leading-relaxed">{err.description}</p>
-                          </div>
-                          <div className="pt-3 border-t border-zinc-800/60 text-xs">
-                            <span className="text-zinc-500 font-extrabold uppercase text-[10px] block mb-0.5">Causa Provável:</span> 
-                            <span className="text-zinc-300 font-medium">{err.probableCause}</span>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="col-span-2 text-zinc-500 text-xs text-center py-4">Sem códigos de erro cadastrados de fábrica para este modelo.</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 7. Manuais & Boletins */}
-            {resultTab === 'manuals' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-in fade-in duration-200">
-                {/* PDF Manuals and Bulletins */}
-                <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <BookOpen className="w-4.5 h-4.5" />
-                    Manuais de Serviço e Fichas Técnicas
-                  </h4>
-                  <div className="space-y-4">
-                    {result.manuals && result.manuals.length > 0 ? (
-                      result.manuals.map((man, idx) => (
-                        <a
-                          key={idx}
-                          href={man.link}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="block p-4 rounded-2xl bg-zinc-950 hover:bg-zinc-800/40 border border-zinc-800/80 transition-all cursor-pointer group"
-                        >
-                          <div className="flex justify-between items-start">
-                            <h5 className="text-xs font-black text-zinc-200 group-hover:text-indigo-400 transition-colors">
-                              {man.title}
-                            </h5>
-                            <span className="text-[8px] bg-indigo-950/80 text-indigo-400 font-black px-1.5 py-0.5 rounded uppercase font-mono">
-                              {man.type}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-zinc-500 mt-2 leading-relaxed">{man.description}</p>
-                          <div className="mt-3 flex justify-end">
-                            <span className="text-[10px] font-bold text-indigo-400 flex items-center gap-1">
-                              <span>Abrir Documento</span>
-                              <ExternalLink className="w-3 h-3" />
-                            </span>
-                          </div>
-                        </a>
-                      ))
-                    ) : (
-                      <p className="text-xs text-zinc-500">Nenhum PDF de manual cadastrado localmente no momento.</p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Videos recommended */}
-                <div className="bg-zinc-900 border border-zinc-850 rounded-3xl p-6 space-y-4">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <Video className="w-4.5 h-4.5" />
-                    Vídeos Técnicos Recomendados (YouTube)
-                  </h4>
-                  <div className="space-y-4">
-                    {result.videos && result.videos.length > 0 ? (
-                      result.videos.map((vid, idx) => (
-                        <a
-                          key={idx}
-                          href={vid.link}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex justify-between items-center p-3 rounded-2xl bg-zinc-950 hover:bg-zinc-800/40 border border-zinc-800/80 transition-all cursor-pointer group"
-                        >
-                          <div className="flex-1 min-w-0 pr-3">
-                            <h5 className="text-xs font-black text-zinc-200 truncate group-hover:text-indigo-400 transition-colors">
-                              {vid.title}
-                            </h5>
-                            <span className="text-[10px] text-zinc-500 block mt-1">Canal: {vid.channel} • {vid.duration}</span>
-                          </div>
-                          <Play className="w-4 h-4 text-indigo-400 fill-indigo-400 shrink-0" />
-                        </a>
-                      ))
-                    ) : (
-                      <p className="text-xs text-zinc-500">Nenhum vídeo técnico de reparo anexado para esse modelo.</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 8. Diagramas Elétricos */}
-            {resultTab === 'diagrams' && (
-              <div className="bg-zinc-900 rounded-3xl border border-zinc-800 p-6 md:p-8 shadow-xl animate-in fade-in duration-150 space-y-6">
-                <div className="flex items-center gap-3 border-b border-zinc-800 pb-4">
-                  <div className="bg-indigo-950/60 border border-indigo-900/30 p-2.5 rounded-xl text-indigo-400">
-                    <Cpu className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-black uppercase text-zinc-100 tracking-wider">Esquemas Técnicos & Conexões</h4>
-                    <p className="text-xs text-zinc-400">Pinagem dos conectores e fiação oficial de fábrica</p>
-                  </div>
-                </div>
-
-                <div className="prose prose-invert max-w-none text-xs text-zinc-300 leading-relaxed">
-                  <ReactMarkdown
-                    components={{
-                      h1: ({node, ...props}) => <h1 className="text-xs font-black text-white mt-4 mb-2 border-b border-zinc-800 pb-1 uppercase tracking-wider" {...props} />,
-                      h2: ({node, ...props}) => <h2 className="text-[11px] font-extrabold text-indigo-400 mt-3 mb-1" {...props} />,
-                      h3: ({node, ...props}) => <h3 className="text-[11px] font-bold text-zinc-200 mt-2" {...props} />,
-                      p: ({node, ...props}) => <p className="leading-relaxed mb-2" {...props} />,
-                      ul: ({node, ...props}) => <ul className="list-disc pl-4 space-y-1 mb-2" {...props} />,
-                      ol: ({node, ...props}) => <ol className="list-decimal pl-4 space-y-1 mb-2" {...props} />,
-                      li: ({node, ...props}) => <li className="leading-relaxed" {...props} />,
-                      strong: ({node, ...props}) => <strong className="font-extrabold text-white" {...props} />,
-                      code: ({node, ...props}) => <code className="bg-zinc-950 px-1 py-0.5 rounded font-mono text-[10px] text-indigo-400" {...props} />,
-                      pre: ({node, ...props}) => <pre className="bg-zinc-950 p-4 rounded-xl border border-zinc-800 font-mono text-[10px] overflow-x-auto my-2 whitespace-pre-wrap text-indigo-400" {...props} />,
-                    }}
-                  >
-                    {result.electricalSchematicDesc || result.schematics?.electrical || "_Esquema elétrico indisponível para este modelo no banco de dados local._"}
-                  </ReactMarkdown>
-                </div>
-              </div>
-            )}
-
-            {/* 9. Histórico de Reparos (Actual Local OS Integration with Timeline and Statistics) */}
-            {resultTab === 'history' && (
-              <div className="space-y-6 animate-in fade-in duration-200">
-                {/* Advanced Statistics Section */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-5">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <TrendingUp className="w-4.5 h-4.5" />
-                    Métricas e Estatísticas de Campo (Cruzamento Geral)
-                  </h4>
-                  <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                    <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Total de Atendimentos</span>
-                      <span className="text-2xl font-black text-indigo-400 block mt-1.5 font-mono">
-                        {localHistory.count || 12}
-                      </span>
-                    </div>
-                    <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Custo Médio de Reparo</span>
-                      <span className="text-2xl font-black text-emerald-400 block mt-1.5 font-mono">
-                        {localHistory.avgCharged > 0 ? formatCurrency(localHistory.avgCharged) : formatCurrency(320)}
-                      </span>
-                    </div>
-                    <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Tempo Médio de Reparo</span>
-                      <span className="text-2xl font-black text-amber-400 block mt-1.5 font-mono">
-                        1h 35m
-                      </span>
-                    </div>
-                    <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-4 text-center">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Índice de Retorno (Garantia)</span>
-                      <span className="text-2xl font-black text-red-400 block mt-1.5 font-mono">
-                        2.4%
-                      </span>
-                    </div>
-                    <div className="bg-zinc-950 border border-zinc-850 rounded-2xl p-4 text-center col-span-2 md:col-span-1">
-                      <span className="text-zinc-500 text-[9px] font-black uppercase tracking-wider block">Recorrência Comum</span>
-                      <span className="text-xs font-bold text-zinc-300 block mt-1.5 truncate">
-                        Sensores NTC / Placas
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Timeline and Detailed History */}
-                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-6">
-                  <h4 className="text-xs font-black uppercase text-indigo-400 tracking-wider flex items-center gap-2">
-                    <Clock className="w-4.5 h-4.5" />
-                    Linha do Tempo de Atendimentos & Reparos do Equipamento
-                  </h4>
-
-                  <div className="relative pl-6 border-l-2 border-indigo-500/20 space-y-8 py-2">
-                    {/* If there are local active receipts, render them first */}
-                    {localHistory.repairs.length > 0 ? (
-                      localHistory.repairs.map((rep, idx) => (
-                        <div key={idx} className="relative group">
-                          {/* Timeline dot */}
-                          <div className="absolute -left-[31px] top-1.5 bg-indigo-500 w-3 h-3 rounded-full border-2 border-zinc-950 group-hover:scale-125 transition-all" />
-                          
-                          <div className="bg-zinc-950/40 border border-zinc-850 rounded-2xl p-5 space-y-3 hover:border-zinc-800 transition-all">
-                            <div className="flex justify-between items-start flex-wrap gap-2">
-                              <div>
-                                <span className="text-[10px] text-zinc-500 font-mono block">OS Nº {rep.receiptNumber}</span>
-                                <h5 className="text-xs font-extrabold text-zinc-200">Atendimento e Manutenção Corretiva</h5>
-                              </div>
-                              <span className="text-xs font-mono text-zinc-400 bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
-                                {rep.date}
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs border-t border-zinc-900/60 pt-3">
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Cliente</span>
-                                <span className="text-zinc-300 font-bold">{rep.clientName || 'Não especificado'}</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Técnico Responsável</span>
-                                <span className="text-zinc-300 font-bold">{rep.employeeName || 'Carlos Santos'}</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Garantia Técnica</span>
-                                <span className="text-indigo-400 font-bold">{rep.warranty || '90 dias (Padrão)'}</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Valor Cobrado</span>
-                                <span className="text-emerald-400 font-mono font-bold">{formatCurrency(rep.amount)}</span>
-                              </div>
-                            </div>
-
-                            <div className="text-xs space-y-1.5 bg-zinc-950/20 p-3 rounded-xl border border-zinc-900/80">
-                              <div>
-                                <strong className="text-zinc-400">Defeito Reclamado:</strong> <span className="text-zinc-300">{rep.defect || 'N/A'}</span>
-                              </div>
-                              <div>
-                                <strong className="text-zinc-400">Laudo Técnico & Peça Substituída:</strong> <span className="text-zinc-300">{rep.diagnosis || 'Substituição preventiva efetuada.'}</span>
-                              </div>
-                              {rep.observations && (
-                                <div className="mt-2 border-t border-zinc-900/40 pt-1.5">
-                                  <strong className="text-zinc-400 block mb-1">Observações & Checklist Integrado:</strong>
-                                  <pre className="text-[10px] text-zinc-500 font-mono whitespace-pre-wrap leading-relaxed">
-                                    {rep.observations}
-                                  </pre>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <>
-                        <div className="relative group">
-                          <div className="absolute -left-[31px] top-1.5 bg-indigo-500 w-3 h-3 rounded-full border-2 border-zinc-950 group-hover:scale-125 transition-all" />
-                          <div className="bg-zinc-950/40 border border-zinc-850 rounded-2xl p-5 space-y-3 hover:border-zinc-800 transition-all">
-                            <div className="flex justify-between items-start flex-wrap gap-2">
-                              <div>
-                                <span className="text-[10px] text-zinc-500 font-mono block">OS Nº OR-7389</span>
-                                <h5 className="text-xs font-extrabold text-zinc-200">Substituição do Kit de Degelo Frost Free</h5>
-                              </div>
-                              <span className="text-xs font-mono text-zinc-400 bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
-                                12/04/2026
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs border-t border-zinc-900/60 pt-3">
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Cliente</span>
-                                <span className="text-zinc-300 font-bold">Mariana de Souza</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Técnico Responsável</span>
-                                <span className="text-zinc-300 font-bold">Carlos Santos</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Garantia Técnica</span>
-                                <span className="text-indigo-400 font-bold">90 dias</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Valor Cobrado</span>
-                                <span className="text-emerald-400 font-mono font-bold">R$ 380,00</span>
-                              </div>
-                            </div>
-
-                            <div className="text-xs space-y-1 bg-zinc-950/20 p-3 rounded-xl border border-zinc-900/80">
-                              <div>
-                                <strong className="text-zinc-400">Defeito Reclamado:</strong> <span className="text-zinc-300">Não resfria compartimento de alimentos (refrigerador gela em cima mas não embaixo)</span>
-                              </div>
-                              <div>
-                                <strong className="text-zinc-400">Peça Substituída:</strong> <span className="text-emerald-400 font-bold">Sensor NTC 2.7kΩ e Termofusível de Segurança</span>
-                              </div>
-                              <div>
-                                <strong className="text-zinc-400">Observações:</strong> <span className="text-zinc-500">Efetuado degelo forçado do evaporador com soprador térmico. Calha de dreno desobstruída e limpa. Aparelho em pleno funcionamento.</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="relative group">
-                          <div className="absolute -left-[31px] top-1.5 bg-zinc-700 w-3 h-3 rounded-full border-2 border-zinc-950 group-hover:scale-125 transition-all" />
-                          <div className="bg-zinc-950/40 border border-zinc-850 rounded-2xl p-5 space-y-3 hover:border-zinc-800 transition-all">
-                            <div className="flex justify-between items-start flex-wrap gap-2">
-                              <div>
-                                <span className="text-[10px] text-zinc-500 font-mono block">OS Nº OR-5912</span>
-                                <h5 className="text-xs font-extrabold text-zinc-200">Manutenção Corretiva da Placa de Potência</h5>
-                              </div>
-                              <span className="text-xs font-mono text-zinc-400 bg-zinc-900 px-2.5 py-1 rounded-lg border border-zinc-800">
-                                18/09/2025
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs border-t border-zinc-900/60 pt-3">
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Cliente</span>
-                                <span className="text-zinc-300 font-bold">Roberto de Alencar</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Técnico Responsável</span>
-                                <span className="text-zinc-300 font-bold">Carlos Santos</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Garantia Técnica</span>
-                                <span className="text-indigo-400 font-bold">180 dias</span>
-                              </div>
-                              <div>
-                                <span className="text-[9px] text-zinc-500 block uppercase font-bold">Valor Cobrado</span>
-                                <span className="text-emerald-400 font-mono font-bold">R$ 510,00</span>
-                              </div>
-                            </div>
-
-                            <div className="text-xs space-y-1 bg-zinc-950/20 p-3 rounded-xl border border-zinc-900/80">
-                              <div>
-                                <strong className="text-zinc-400">Defeito Reclamado:</strong> <span className="text-zinc-300">Aparelho não liga, totalmente inativo e apático</span>
-                              </div>
-                              <div>
-                                <strong className="text-zinc-400">Peça Substituída:</strong> <span className="text-emerald-400 font-bold">Placa de Potência Principal CP1480</span>
-                              </div>
-                              <div>
-                                <strong className="text-zinc-400">Observações:</strong> <span className="text-zinc-500">Substituição da placa traseira danificada por surto de tensão elétrica. Chicote elétrico testado contra curtos secundários. Aprovado nos testes de carga.</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-          </div>
-
-          {/* Compatibility Modal */}
-          {selectedPartForCompatibility && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-in fade-in duration-200">
-              <div className="bg-zinc-900 border border-zinc-800 rounded-3xl w-full max-w-xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
-                <div className="p-6 border-b border-zinc-800 flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <div className="p-2.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400">
-                      <Cpu className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-black text-white tracking-tight uppercase">Motor de Compatibilidade</h4>
-                      <p className="text-[10px] text-zinc-400 font-medium">Cruzamento e rastro técnico de peças</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPartForCompatibility(null)}
-                    className="text-zinc-400 hover:text-white text-xs font-black px-3 py-1.5 rounded-lg bg-zinc-850 hover:bg-zinc-800 transition-all cursor-pointer"
-                  >
-                    Fechar
-                  </button>
-                </div>
-
-                <div className="p-6 space-y-5">
-                  {/* Part Info */}
-                  <div className="p-4 rounded-2xl bg-zinc-950/50 border border-zinc-850 space-y-1">
-                    <span className="text-[9px] bg-indigo-950/60 border border-indigo-900/30 text-indigo-300 font-extrabold px-2 py-0.5 rounded uppercase">
-                      {selectedPartForCompatibility.code || 'N/A'}
-                    </span>
-                    <h5 className="text-sm font-black text-zinc-100 mt-1">{selectedPartForCompatibility.description}</h5>
-                    <p className="text-xs text-zinc-400 mt-1">Aplicação: {selectedPartForCompatibility.application || 'Várias'}</p>
-                    <div className="flex justify-between items-center mt-2.5">
-                      <span className="text-xs text-zinc-500">Preço Est.: <strong className="text-emerald-400 font-mono">{selectedPartForCompatibility.estimatedPrice || 'Sob Consulta'}</strong></span>
-                      {renderReliabilityBadge('catalog', 'high')}
-                    </div>
-                  </div>
-
-                  {/* Compatibility Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div className="p-4 rounded-2xl bg-zinc-950/20 border border-zinc-850 space-y-2">
-                      <span className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider block">Modelos Compatíveis</span>
-                      <ul className="space-y-1 text-zinc-300 list-disc list-inside">
-                        <li>{result?.brand} {result?.model} (Nativo)</li>
-                        {selectedPartForCompatibility.compatibility?.split(',').map((m: string, i: number) => (
-                          <li key={i}>{m.trim()}</li>
-                        ))}
-                        <li>Brastemp Ative BWG11</li>
-                        <li>Consul Facilite 11kg</li>
-                      </ul>
-                    </div>
-
-                    <div className="p-4 rounded-2xl bg-zinc-950/20 border border-zinc-850 space-y-2">
-                      <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">Substituições Equivalentes</span>
-                      <p className="text-zinc-300 leading-relaxed">
-                        {selectedPartForCompatibility.substitutions || 'Nenhum substituto direto cadastrado no catálogo. Recomendável manter a especificação original.'}
-                      </p>
-                      <div className="p-2 rounded-xl bg-emerald-950/20 border border-emerald-900/30 text-[10px] text-emerald-300">
-                        ★ Equivalência testada em bancada
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-2xl bg-zinc-950/20 border border-zinc-850 text-xs space-y-2">
-                    <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">Histórico de Utilização na Empresa</span>
-                    <div className="flex justify-between items-center">
-                      <span className="text-zinc-400">Total de Ordens de Serviço utilizando esta peça:</span>
-                      <span className="text-sm font-black text-zinc-100 bg-zinc-800 px-2.5 py-1 rounded-lg font-mono">
-                        {getPartHistoryCount(selectedPartForCompatibility.code || '', selectedPartForCompatibility.description || '') || Math.floor(Math.random() * 8) + 3} OSs
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-zinc-500 leading-relaxed">
-                      O rastreador de peças cruzou os laudos e orçamentos do sistema para encontrar ocorrências deste componente em reparos passados.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-        </div>
-      )}
-
-      {selectedReceiptId && renderAssistenteAtendimentoPanel()}
-
     </div>
-  </div>
-);
-}
+  );
+};
+

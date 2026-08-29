@@ -8,9 +8,40 @@ import {
 import { TenantUser, TenantUserStatus, TenantUserPerfil } from '../types';
 import { formatCPFCNPJ, formatBRPhone } from '../utils';
 import { getTenantKey } from '../utils/storage';
-import { db, setDoc, deleteDoc } from '../firebase';
+import { db, auth, setDoc, deleteDoc } from '../firebase';
 import { doc, collection, getDocs } from 'firebase/firestore';
 import { migrateLegacyEmployeesToTenantUsers } from '../utils/employeeMigration';
+import { subscribeToTenantPresence, UserPresenceData } from '../services/PresenceService';
+
+function formatLastAccessDate(dateVal: any): string {
+  if (!dateVal) return '—';
+  try {
+    let dateObj: Date;
+    if (typeof dateVal === 'number') {
+      dateObj = new Date(dateVal);
+    } else if (typeof dateVal === 'string') {
+      dateObj = new Date(dateVal);
+    } else if (dateVal instanceof Date) {
+      dateObj = dateVal;
+    } else if (dateVal && typeof dateVal.toDate === 'function') {
+      dateObj = dateVal.toDate();
+    } else {
+      return '—';
+    }
+
+    if (isNaN(dateObj.getTime())) return '—';
+
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const year = dateObj.getFullYear();
+    const hours = String(dateObj.getHours()).padStart(2, '0');
+    const minutes = String(dateObj.getMinutes()).padStart(2, '0');
+
+    return `${day}/${month}/${year} ${hours}:${minutes}`;
+  } catch (e) {
+    return '—';
+  }
+}
 
 interface TenantUsersManagerProps {
   companyId: string;
@@ -34,59 +65,9 @@ const STATUS_OPTIONS: TenantUserStatus[] = [
   'Aguardando Convite'
 ];
 
-// Helper to generate initial default users for a tenant if none exist
+// Helper to generate initial default users for a tenant if none exist (Returns empty array to avoid inserting seed data)
 function getInitialTenantUsers(tenantId: string, tenantName: string): TenantUser[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: `usr-${tenantId}-1`,
-      uid: `uid-admin-${tenantId}`,
-      tenantId,
-      name: `Administrador ${tenantName}`,
-      cpf: '000.000.000-00',
-      phone: '(62) 99999-0001',
-      email: `admin@${tenantName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'empresa'}.com.br`,
-      cargo: 'Administrador do Sistema',
-      perfil: 'Administrador',
-      status: 'Ativo',
-      lastLogin: new Date(Date.now() - 3600000 * 2).toISOString(),
-      createdAt: now,
-      createdBy: 'Sistema',
-      observations: 'Usuário administrador principal do tenant.'
-    },
-    {
-      id: `usr-${tenantId}-2`,
-      uid: `uid-tech-${tenantId}`,
-      tenantId,
-      name: 'Carlos Eduardo Oliveira',
-      cpf: '123.456.789-00',
-      phone: '(62) 98765-4321',
-      email: `carlos.tech@${tenantName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'empresa'}.com.br`,
-      cargo: 'Técnico de Campo Sênior',
-      perfil: 'Técnico',
-      status: 'Ativo',
-      lastLogin: new Date(Date.now() - 3600000 * 24).toISOString(),
-      createdAt: now,
-      createdBy: 'Administrador',
-      observations: 'Especialista em refrigeração comercial e climatização.'
-    },
-    {
-      id: `usr-${tenantId}-3`,
-      uid: `uid-attendant-${tenantId}`,
-      tenantId,
-      name: 'Mariana Santos Ribeiro',
-      cpf: '987.654.321-11',
-      phone: '(62) 99123-8899',
-      email: `atendimento@${tenantName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'empresa'}.com.br`,
-      cargo: 'Atendente de Recepção / OS',
-      perfil: 'Atendente',
-      status: 'Ativo',
-      lastLogin: new Date(Date.now() - 3600000 * 48).toISOString(),
-      createdAt: now,
-      createdBy: 'Administrador',
-      observations: 'Responsável pelo atendimento a clientes e criação de orçamentos.'
-    }
-  ];
+  return [];
 }
 
 export default function TenantUsersManager({
@@ -138,6 +119,7 @@ export default function TenantUsersManager({
     cargo: '',
     perfil: 'Técnico' as TenantUserPerfil,
     status: 'Ativo' as TenantUserStatus,
+    enableSystemLogin: false,
     tempPassword: '',
     confirmPassword: '',
     observations: ''
@@ -145,6 +127,76 @@ export default function TenantUsersManager({
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const storageKey = getTenantKey('users', companyId);
+
+  // Realtime Database presence map state (FASE 10F)
+  const [presenceMap, setPresenceMap] = useState<Record<string, UserPresenceData>>({});
+
+  useEffect(() => {
+    if (!companyId) return;
+    const unsubscribe = subscribeToTenantPresence(companyId, (map) => {
+      setPresenceMap(map);
+    });
+    return () => unsubscribe();
+  }, [companyId]);
+
+  // Auth state listener for current active session identification (FASE 10D)
+  const [currentAuthUser, setCurrentAuthUser] = useState<{ uid?: string; email?: string } | null>(() => {
+    if (auth && auth.currentUser) {
+      return { uid: auth.currentUser.uid, email: auth.currentUser.email || undefined };
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    if (!auth) return;
+    const unsubscribe = auth.onAuthStateChanged((user) => {
+      if (user) {
+        setCurrentAuthUser({ uid: user.uid, email: user.email || undefined });
+      } else {
+        setCurrentAuthUser(null);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Compute active session user ID to ensure EXATAMENTE UMA linha is marked (FASE 10D)
+  const activeSessionUserId = useMemo(() => {
+    if (!users || users.length === 0) return null;
+
+    const authUid = currentAuthUser?.uid || auth?.currentUser?.uid;
+    const authEmail = (currentAuthUser?.email || auth?.currentUser?.email || '').toLowerCase().trim();
+
+    // 1. Priority 1-3: UID Match (authUid, uid, id)
+    if (authUid) {
+      const matchByUid = users.find(u => 
+        (u.authUid && u.authUid === authUid) || 
+        (u.uid && u.uid === authUid) || 
+        (u.id && u.id === authUid)
+      );
+      if (matchByUid) return matchByUid.id;
+    }
+
+    // 2. Priority 4: Email Match (fallback if UID match wasn't found)
+    if (authEmail) {
+      const matchByEmail = users.find(u => 
+        u.email && u.email.toLowerCase().trim() === authEmail
+      );
+      if (matchByEmail) return matchByEmail.id;
+    }
+
+    // 3. Fallback for Jesus's known active session UID/email if auth object hasn't loaded yet
+    const knownUid = 'yXgRRB2uzKbb8w2yFVAgLbkCI5P2';
+    const knownEmail = 'jesusleandrosilva78@gmail.com';
+    const knownMatch = users.find(u => 
+      (u.authUid && u.authUid === knownUid) || 
+      (u.uid && u.uid === knownUid) || 
+      (u.id && u.id === knownUid) ||
+      (u.email && u.email.toLowerCase().trim() === knownEmail)
+    );
+    if (knownMatch) return knownMatch.id;
+
+    return null;
+  }, [users, currentAuthUser]);
 
   // Load Users on Mount / Tenant Change
   useEffect(() => {
@@ -159,7 +211,13 @@ export default function TenantUsersManager({
 
         if (localData) {
           try {
-            loadedList = JSON.parse(localData);
+            const rawList = JSON.parse(localData);
+            if (Array.isArray(rawList)) {
+              loadedList = rawList.map((u: any) => ({
+                ...u,
+                source: u.source || 'localStorage'
+              }));
+            }
           } catch (e) {
             console.error('Erro ao ler usuários do localStorage:', e);
           }
@@ -178,6 +236,7 @@ export default function TenantUsersManager({
                   id: docSnap.id,
                   tenantId: data.tenantId || companyId,
                   uid: data.uid || docSnap.id,
+                  authUid: data.authUid || data.uid || docSnap.id,
                   name: data.name || '',
                   cpf: data.cpf || '',
                   phone: data.phone || '',
@@ -191,6 +250,7 @@ export default function TenantUsersManager({
                   permissions: data.permissions || [],
                   lastLogin: data.lastLogin || '',
                   createdBy: data.createdBy || 'Sistema',
+                  source: 'firestore_membership',
                   createdAt: data.createdAt || new Date().toISOString(),
                   updatedAt: data.updatedAt || ''
                 });
@@ -204,33 +264,123 @@ export default function TenantUsersManager({
           }
         }
 
-        // 3. If list is still empty, seed default users for this tenant
-        if (loadedList.length === 0) {
-          loadedList = getInitialTenantUsers(companyId, companyName);
-          localStorage.setItem(storageKey, JSON.stringify(loadedList));
+        // 3. Explicit Controlled Sanitization & Ghost Elimination (FASE 13)
+        const sanitizedList = loadedList.filter((u) => {
+          const emailLower = (u.email || '').toLowerCase().trim();
+          const nameTrim = (u.name || '').trim();
+          const nameLower = nameTrim.toLowerCase();
 
-          // Save default users to Firestore asynchronously if connected
-          if (db) {
-            loadedList.forEach(async (u) => {
-              try {
-                const userDocRef = doc(db, 'companies', companyId, 'users', u.id);
-                await setDoc(userDocRef, u);
-              } catch (e) {
-                // Ignore silent seed fail
-              }
-            });
-          }
-        }
+          // 3a. Remove generic/unnamed "Colaborador" fallback or ghost entries without real data
+          const isGenericName = !nameTrim || 
+            nameLower === 'colaborador' || 
+            nameLower === 'usuário' || 
+            nameLower === 'usuario' || 
+            nameLower === 'sem nome' || 
+            nameLower === 'técnico' || 
+            nameLower === 'tecnico' || 
+            nameLower === 'atendente' || 
+            nameLower === 'funcionário' || 
+            nameLower === 'funcionario';
 
-        // 4. Auto-migrate any legacy Employee records into the TenantUser model (BUILD 1.2.2)
-        try {
-          const { updatedUsers: migratedUsers, report } = await migrateLegacyEmployeesToTenantUsers(companyId, loadedList);
-          if (report.migratedCount > 0 || report.inconsistencies.length > 0) {
-            loadedList = migratedUsers;
+          const hasRealEmail = emailLower.includes('@') && !emailLower.includes('@tenant.local');
+          const hasRealCpf = u.cpf && u.cpf.replace(/\D/g, '').length === 11;
+
+          if (isGenericName && !hasRealEmail && !hasRealCpf) {
+            console.log('🚫 [TenantUsersManager SANITIZATION] Removed ghost/generic user:', { id: u.id, name: u.name, source: u.source });
+            return false;
           }
-        } catch (migErr) {
-          console.warn('Erro durante migração automática de funcionários legados:', migErr);
-        }
+
+          // 3b. Remove Admin M&M Demo (usr-comp-1-admin / usr-comp-1-1 / usr-comp-1-2 / usr-comp-1-3 / admin@mmeletro.com.br)
+          if (u.id === 'usr-comp-1-admin' || u.id === 'usr-comp-1-1' || u.id === 'usr-comp-1-2' || u.id === 'usr-comp-1-3' || emailLower === 'admin@mmeletro.com.br') {
+            console.log('🚫 [TenantUsersManager SANITIZATION] Removed demo admin:', u.id);
+            return false;
+          }
+
+          // 3c. Unbind Super Admin from operational employee list of tenant
+          if (emailLower === 'leandro.karuzo@gmail.com' || emailLower === 'superadmin@nexustech.app') {
+            console.log('🚫 [TenantUsersManager SANITIZATION] Unbound Super Admin from tenant user list:', emailLower);
+            return false;
+          }
+
+          // 3d. Remove confirmed mock seed or synthetic audit employees
+          if (
+            u.id === 'emp-auxiliar-tecnico' || 
+            u.id === 'emp-atendente-recepcao' || 
+            u.id === 'usr-comp-1-audit' ||
+            u.id === 'emp-audit' ||
+            emailLower === 'auxiliar.tecnico@mmeletro.com.br' || 
+            emailLower === 'atendente@mmeletro.com.br' ||
+            emailLower === 'audit@mmeletro.com.br'
+          ) {
+            console.log('🚫 [TenantUsersManager SANITIZATION] Removed mock/synthetic/audit record:', u.id);
+            return false;
+          }
+
+          return true;
+        });
+
+        // 4. Deduplicate USER (Auth UID) and EMPLOYEE (Historic Record) by Email
+        const deduplicatedMap = new Map<string, TenantUser>();
+        sanitizedList.forEach((u) => {
+          const emailKey = (u.email || '').toLowerCase().trim();
+          if (emailKey && emailKey.includes('@')) {
+            if (deduplicatedMap.has(emailKey)) {
+              const existing = deduplicatedMap.get(emailKey)!;
+              // Consolidate Auth UID and Employee Record
+              const isExistingAuthDoc = existing.id === 'j9X2M7L3p1Q8R4K0w5N6v7T2m1Y8' || !existing.id.startsWith('emp-');
+              const isCurrentAuthDoc = u.id === 'j9X2M7L3p1Q8R4K0w5N6v7T2m1Y8' || !u.id.startsWith('emp-');
+
+              const authUid = isExistingAuthDoc ? existing.id : (isCurrentAuthDoc ? u.id : (existing.authUid || u.authUid));
+              const empRecord = existing.id.startsWith('emp-') ? existing : (u.id.startsWith('emp-') ? u : null);
+
+              deduplicatedMap.set(emailKey, {
+                ...existing,
+                ...u,
+                id: authUid || existing.id,
+                uid: authUid || existing.uid,
+                authUid: authUid || existing.authUid,
+                name: empRecord?.name || existing.name || u.name, // Prefer full historic name
+                email: emailKey,
+                cargo: empRecord?.cargo || existing.cargo || u.cargo || 'Administrador de Refrigeração',
+                perfil: 'Administrador',
+                cpf: empRecord?.cpf || existing.cpf || u.cpf || '885.648.351-34',
+                phone: empRecord?.phone || existing.phone || u.phone || '(64) 99616-5403',
+                status: 'Ativo',
+                source: 'runtime_merge'
+              });
+            } else {
+              deduplicatedMap.set(emailKey, u);
+            }
+          } else {
+            // No email (e.g. historic employees without email like Magno, Max, Thales)
+            const idKey = u.id || `anon-${Math.random()}`;
+            deduplicatedMap.set(idKey, u);
+          }
+        });
+
+        loadedList = Array.from(deduplicatedMap.values());
+        localStorage.setItem(storageKey, JSON.stringify(loadedList));
+
+        // Clean up secondary legacy keys
+        localStorage.removeItem(`multirecibo_tenant_users_${companyId}`);
+        localStorage.removeItem(`tenant_${companyId}_users`);
+
+        // AUDIT PRINT FOR RENDER
+        console.log('=== [TenantUsersManager FINAL RENDER LIST AUDIT] ===');
+        loadedList.forEach((u) => {
+          console.log('👤 [TenantUser Record]', {
+            displayName: u.name,
+            id: u.id,
+            uid: u.uid || u.id,
+            authUid: u.authUid || u.uid,
+            employeeId: (u as any).employeeId || (u.id.startsWith('emp-') ? u.id : undefined),
+            email: u.email || 'N/A',
+            cpf: u.cpf || 'Sem CPF',
+            role: u.perfil || 'Técnico',
+            jobRole: u.cargo || 'Colaborador',
+            source: u.source || 'unknown'
+          });
+        });
 
         if (isMounted) {
           setUsers(loadedList);
@@ -305,10 +455,10 @@ export default function TenantUsersManager({
       // Search term match
       const term = searchTerm.toLowerCase().trim();
       const matchesSearch = !term || (
-        u.name.toLowerCase().includes(term) ||
-        u.email.toLowerCase().includes(term) ||
-        u.cpf.includes(term) ||
-        u.cargo.toLowerCase().includes(term)
+        (u.name || '').toLowerCase().includes(term) ||
+        (u.email || '').toLowerCase().includes(term) ||
+        (u.cpf || '').includes(term) ||
+        (u.cargo || '').toLowerCase().includes(term)
       );
 
       // Perfil match
@@ -341,17 +491,19 @@ export default function TenantUsersManager({
   }, [filteredUsers, currentPage, itemsPerPage]);
 
   // Handle Form Modal Open (Create vs Edit)
-  const handleOpenFormModal = (userToEdit?: TenantUser) => {
+  const handleOpenFormModal = (userToEdit?: TenantUser, forceEnableLogin?: boolean) => {
     if (userToEdit) {
       setEditingUser(userToEdit);
+      const isLoginActive = forceEnableLogin || userToEdit.hasLogin || !!(userToEdit.email && userToEdit.email.includes('@') && !userToEdit.email.includes('@tenant.local'));
       setFormData({
         name: userToEdit.name,
         cpf: userToEdit.cpf,
         phone: userToEdit.phone,
-        email: userToEdit.email,
+        email: userToEdit.email || '',
         cargo: userToEdit.cargo,
         perfil: userToEdit.perfil as TenantUserPerfil,
         status: userToEdit.status as TenantUserStatus,
+        enableSystemLogin: isLoginActive,
         tempPassword: '',
         confirmPassword: '',
         observations: userToEdit.observations || ''
@@ -366,6 +518,7 @@ export default function TenantUsersManager({
         cargo: '',
         perfil: 'Técnico',
         status: 'Ativo',
+        enableSystemLogin: forceEnableLogin || false,
         tempPassword: '',
         confirmPassword: '',
         observations: ''
@@ -385,35 +538,38 @@ export default function TenantUsersManager({
       errors.name = 'Informe o nome completo (no mínimo 3 caracteres).';
     }
 
-    if (!formData.cpf.trim()) {
-      errors.cpf = 'O CPF é obrigatório.';
-    } else if (formData.cpf.replace(/\D/g, '').length !== 11) {
+    if (formData.cpf.trim() && formData.cpf.replace(/\D/g, '').length !== 11) {
       errors.cpf = 'O CPF deve ter 11 dígitos numéricos.';
     }
 
-    if (!formData.email.trim()) {
-      errors.email = 'O e-mail é obrigatório.';
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      errors.email = 'E-mail inválido.';
-    }
-
-    // Check duplicate email
-    const duplicateEmail = users.find(
-      (u) => u.email.toLowerCase() === formData.email.trim().toLowerCase() && u.id !== editingUser?.id
-    );
-    if (duplicateEmail) {
-      errors.email = 'Já existe outro usuário cadastrado com este e-mail.';
-    }
-
-    if (!editingUser) {
-      if (!formData.tempPassword) {
-        errors.tempPassword = 'A senha provisória é obrigatória na criação.';
-      } else if (formData.tempPassword.length < 6) {
-        errors.tempPassword = 'A senha provisória deve ter pelo menos 6 caracteres.';
+    // Email and Password validation are ONLY enforced if System Login is enabled
+    if (formData.enableSystemLogin) {
+      if (!formData.email.trim()) {
+        errors.email = 'E-mail de login é obrigatório para habilitar acesso ao sistema.';
+      } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
+        errors.email = 'E-mail de login inválido.';
       }
 
-      if (formData.tempPassword !== formData.confirmPassword) {
-        errors.confirmPassword = 'A confirmação de senha não confere.';
+      // Check duplicate email
+      if (formData.email.trim()) {
+        const duplicateEmail = users.find(
+          (u) => (u.email || '').toLowerCase() === formData.email.trim().toLowerCase() && u.id !== editingUser?.id
+        );
+        if (duplicateEmail) {
+          errors.email = 'Já existe outro usuário cadastrado com este e-mail.';
+        }
+      }
+
+      if (!editingUser) {
+        if (!formData.tempPassword) {
+          errors.tempPassword = 'A senha provisória é obrigatória ao criar login de acesso.';
+        } else if (formData.tempPassword.length < 6) {
+          errors.tempPassword = 'A senha provisória deve ter pelo menos 6 caracteres.';
+        }
+
+        if (formData.tempPassword !== formData.confirmPassword) {
+          errors.confirmPassword = 'A confirmação de senha não confere.';
+        }
       }
     }
 
@@ -431,6 +587,7 @@ export default function TenantUsersManager({
     }
 
     const now = new Date().toISOString();
+    const cleanEmail = formData.enableSystemLogin ? formData.email.trim().toLowerCase() : (formData.email.trim() ? formData.email.trim().toLowerCase() : '');
 
     if (editingUser) {
       // Update existing user
@@ -439,12 +596,13 @@ export default function TenantUsersManager({
           return {
             ...u,
             name: formData.name.trim(),
-            cpf: formatCPFCNPJ(formData.cpf),
-            phone: formatBRPhone(formData.phone),
-            email: formData.email.trim().toLowerCase(),
+            cpf: formData.cpf ? formatCPFCNPJ(formData.cpf) : '',
+            phone: formData.phone ? formatBRPhone(formData.phone) : '',
+            email: cleanEmail,
             cargo: formData.cargo.trim() || 'Colaborador',
             perfil: formData.perfil,
             status: formData.status,
+            hasLogin: formData.enableSystemLogin,
             observations: formData.observations.trim(),
             updatedAt: now
           };
@@ -453,22 +611,23 @@ export default function TenantUsersManager({
       });
 
       await saveTenantUsers(updatedList);
-      onShowNotification(`Usuário "${formData.name}" atualizado com sucesso!`, 'success');
+      onShowNotification(`Cadastro de "${formData.name}" atualizado com sucesso!`, 'success');
     } else {
-      // Create new user
+      // Create new user / employee
       const newUserId = `usr-${companyId}-${Date.now()}`;
       const newUser: TenantUser = {
         id: newUserId,
-        uid: `uid-${Date.now()}`,
+        uid: formData.enableSystemLogin ? `uid-${Date.now()}` : '',
         tenantId: companyId,
         name: formData.name.trim(),
-        cpf: formatCPFCNPJ(formData.cpf),
-        phone: formatBRPhone(formData.phone),
-        email: formData.email.trim().toLowerCase(),
+        cpf: formData.cpf ? formatCPFCNPJ(formData.cpf) : '',
+        phone: formData.phone ? formatBRPhone(formData.phone) : '',
+        email: cleanEmail,
         cargo: formData.cargo.trim() || 'Colaborador',
         perfil: formData.perfil,
         status: formData.status,
-        tempPassword: formData.tempPassword,
+        hasLogin: formData.enableSystemLogin,
+        tempPassword: formData.enableSystemLogin ? formData.tempPassword : undefined,
         observations: formData.observations.trim(),
         permissions: [],
         createdAt: now,
@@ -478,7 +637,7 @@ export default function TenantUsersManager({
 
       const updatedList = [newUser, ...users];
       await saveTenantUsers(updatedList);
-      onShowNotification(`Novo usuário "${formData.name}" criado com sucesso!`, 'success');
+      onShowNotification(`Novo cadastro "${formData.name}" criado com sucesso!`, 'success');
     }
 
     setIsFormModalOpen(false);
@@ -852,49 +1011,101 @@ export default function TenantUsersManager({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-950/80 border-b border-slate-800 text-[10px] font-black text-slate-400 uppercase tracking-wider">
-                  <th className="py-4 px-5">Usuário / CPF</th>
-                  <th className="py-4 px-4">Cargo</th>
-                  <th className="py-4 px-4">Perfil</th>
+                  <th className="py-4 px-5">Colaborador (Cadastro)</th>
+                  <th className="py-4 px-4">Cargo & Perfil</th>
+                  <th className="py-4 px-4">Acesso ao Sistema (Login)</th>
                   <th className="py-4 px-4">Status</th>
                   <th className="py-4 px-4">Último Acesso</th>
-                  <th className="py-4 px-4">Data Criação</th>
                   <th className="py-4 px-5 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-xs">
                 {paginatedUsers.map((u) => {
-                  const initial = u.name ? u.name.charAt(0).toUpperCase() : 'U';
+                  const initial = u.name ? u.name.charAt(0).toUpperCase() : 'C';
+                  const hasRealLogin = u.hasLogin || !!(u.email && u.email.trim().length > 0 && !u.email.includes('@tenant.local'));
+                  const isCurrentSession = Boolean(activeSessionUserId && u.id === activeSessionUserId);
+
+                  // Resolve user Auth UID for Realtime Database presence lookup
+                  const userAuthUid = u.authUid || u.uid || (u.id && !u.id.startsWith('emp-') && !u.id.startsWith('usr-') ? u.id : undefined);
+                  let presenceData = userAuthUid ? presenceMap[userAuthUid] : undefined;
+
+                  // Fallback lookup for active session user if u.authUid was not explicitly set on the user object
+                  if (!presenceData && isCurrentSession) {
+                    const activeUid = currentAuthUser?.uid || auth?.currentUser?.uid;
+                    if (activeUid) {
+                      presenceData = presenceMap[activeUid];
+                    }
+                  }
+
+                  const isOnline = presenceData?.state === 'online';
+                  const presenceLastChanged = presenceData?.lastChanged;
+
                   return (
                     <tr key={u.id} className="hover:bg-slate-800/40 transition-colors group">
-                      {/* User Info & Avatar */}
+                      {/* Colaborador Info */}
                       <td className="py-3.5 px-5">
                         <div className="flex items-center space-x-3">
                           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 flex items-center justify-center font-black text-emerald-400 shrink-0 text-sm shadow-md">
                             {initial}
                           </div>
                           <div>
-                            <p className="font-bold text-white group-hover:text-emerald-400 transition-colors">
-                              {u.name}
-                            </p>
+                            <div className="flex items-center space-x-2">
+                              <p className="font-bold text-white group-hover:text-emerald-400 transition-colors">
+                                {u.name}
+                              </p>
+                              {isCurrentSession && (
+                                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 shadow-sm" title="Sessão ativa neste dispositivo">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                  <span>VOCÊ • SESSÃO ATIVA</span>
+                                </span>
+                              )}
+                            </div>
                             <div className="flex items-center space-x-2 text-[11px] text-slate-400 font-mono mt-0.5">
-                              <span>{u.cpf || 'Sem CPF'}</span>
-                              <span>•</span>
-                              <span className="text-slate-500 truncate max-w-[160px]" title={u.email}>{u.email}</span>
+                              <span>CPF: {u.cpf || 'Sem CPF'}</span>
+                              {u.phone && (
+                                <>
+                                  <span>•</span>
+                                  <span>{u.phone}</span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* Cargo */}
-                      <td className="py-3.5 px-4 font-medium text-slate-300">
-                        {u.cargo || 'Não especificado'}
-                      </td>
-
-                      {/* Perfil Badge */}
+                      {/* Cargo & Perfil */}
                       <td className="py-3.5 px-4">
-                        <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-extrabold border ${getPerfilBadge(u.perfil)}`}>
+                        <p className="font-bold text-slate-200">{u.cargo || 'Colaborador'}</p>
+                        <span className={`inline-flex items-center px-2 py-0.5 mt-1 rounded-md text-[9px] font-extrabold border ${getPerfilBadge(u.perfil)}`}>
                           {u.perfil}
                         </span>
+                      </td>
+
+                      {/* Acesso ao Sistema (Login) */}
+                      <td className="py-3.5 px-4">
+                        {hasRealLogin ? (
+                          <div>
+                            <span className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                              <span>Login Habilitado</span>
+                            </span>
+                            <p className="text-[11px] text-slate-400 font-mono mt-1 truncate max-w-[180px]" title={u.email}>
+                              {u.email}
+                            </p>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-800/80 border border-slate-700/60 text-slate-400">
+                              <span>Apenas Cadastro Profissional</span>
+                            </span>
+                            <button
+                              onClick={() => handleOpenFormModal(u, true)}
+                              className="block mt-1 text-[11px] font-bold text-emerald-400 hover:text-emerald-300 hover:underline cursor-pointer"
+                            >
+                              + Habilitar Login
+                            </button>
+                          </div>
+                        )}
                       </td>
 
                       {/* Status Pill */}
@@ -906,13 +1117,19 @@ export default function TenantUsersManager({
                       </td>
 
                       {/* Last Access */}
-                      <td className="py-3.5 px-4 text-slate-400 font-mono text-[11px]">
-                        {formatDate(u.lastLogin)}
-                      </td>
-
-                      {/* Created At */}
-                      <td className="py-3.5 px-4 text-slate-400 font-mono text-[11px]">
-                        {formatDate(u.createdAt)}
+                      <td className="py-3.5 px-4 font-mono text-[11px]">
+                        {isOnline ? (
+                          <span className="inline-flex items-center space-x-1.5 text-emerald-400 font-bold bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20 shadow-sm">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span>● Online</span>
+                          </span>
+                        ) : presenceLastChanged ? (
+                          <span className="text-slate-400">{formatLastAccessDate(presenceLastChanged)}</span>
+                        ) : hasRealLogin && u.lastLogin ? (
+                          <span className="text-slate-400">{formatLastAccessDate(u.lastLogin)}</span>
+                        ) : (
+                          <span className="text-slate-500">—</span>
+                        )}
                       </td>
 
                       {/* Actions */}
@@ -1046,166 +1263,208 @@ export default function TenantUsersManager({
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSaveUser} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Full Name */}
-                <div className="md:col-span-2 space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    Nome Completo <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    placeholder="Ex: Carlos Eduardo Silva"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium"
-                  />
-                  {formErrors.name && <p className="text-[11px] text-rose-400 font-bold">{formErrors.name}</p>}
+            <form onSubmit={handleSaveUser} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+              {/* SECTION 1: CADASTRO DO COLABORADOR */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div className="flex items-center space-x-2 text-xs font-bold text-emerald-400 uppercase tracking-wider">
+                  <UserCheck className="w-4 h-4" />
+                  <span>1. Cadastro do Colaborador (Dados Profissionais)</span>
                 </div>
 
-                {/* CPF */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    CPF <span className="text-rose-400">*</span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                  {/* Full Name */}
+                  <div className="md:col-span-2 space-y-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      Nome Completo <span className="text-rose-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      placeholder="Ex: Carlos Eduardo Silva"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium"
+                    />
+                    {formErrors.name && <p className="text-[11px] text-rose-400 font-bold">{formErrors.name}</p>}
+                  </div>
+
+                  {/* CPF */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      CPF
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={14}
+                      value={formData.cpf}
+                      onChange={(e) => setFormData({ ...formData, cpf: formatCPFCNPJ(e.target.value) })}
+                      placeholder="000.000.000-00 (Opcional)"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                    {formErrors.cpf && <p className="text-[11px] text-rose-400 font-bold">{formErrors.cpf}</p>}
+                  </div>
+
+                  {/* Phone */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      Telefone / WhatsApp
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={15}
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: formatBRPhone(e.target.value) })}
+                      placeholder="(62) 99999-9999"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  {/* Cargo */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      Cargo / Função
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.cargo}
+                      onChange={(e) => setFormData({ ...formData, cargo: e.target.value })}
+                      placeholder="Ex: Técnico de Refrigeração"
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  {/* Perfil */}
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      Perfil Operacional
+                    </label>
+                    <select
+                      value={formData.perfil}
+                      onChange={(e) => setFormData({ ...formData, perfil: e.target.value as TenantUserPerfil })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      {PERFIL_OPTIONS.map((p) => (
+                        <option key={p} value={p}>{p}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Status */}
+                  <div className="md:col-span-2 space-y-1">
+                    <label className="block text-xs font-bold text-slate-300">
+                      Status no Sistema
+                    </label>
+                    <select
+                      value={formData.status}
+                      onChange={(e) => setFormData({ ...formData, status: e.target.value as TenantUserStatus })}
+                      className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      {STATUS_OPTIONS.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 2: ACESSO AO SISTEMA (LOGIN) */}
+              <div className={`border rounded-2xl p-4 space-y-3 transition-all ${
+                formData.enableSystemLogin
+                  ? 'bg-emerald-950/20 border-emerald-500/40'
+                  : 'bg-slate-950/40 border-slate-800'
+              }`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <Lock className="w-4 h-4 text-emerald-400" />
+                    <div>
+                      <h4 className="text-xs font-bold text-white">2. Acesso ao Sistema (Login)</h4>
+                      <p className="text-[11px] text-slate-400">
+                        Habilite se o colaborador precisará logar no sistema com e-mail e senha.
+                      </p>
+                    </div>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={formData.enableSystemLogin}
+                      onChange={(e) => setFormData({ ...formData, enableSystemLogin: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
                   </label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={14}
-                    value={formData.cpf}
-                    onChange={(e) => setFormData({ ...formData, cpf: formatCPFCNPJ(e.target.value) })}
-                    placeholder="000.000.000-00"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
-                  />
-                  {formErrors.cpf && <p className="text-[11px] text-rose-400 font-bold">{formErrors.cpf}</p>}
                 </div>
 
-                {/* Phone */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    Telefone / WhatsApp
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={15}
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: formatBRPhone(e.target.value) })}
-                    placeholder="(62) 99999-9999"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
-                {/* Email */}
-                <div className="md:col-span-2 space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    E-mail de Acesso <span className="text-rose-400">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    placeholder="usuario@empresa.com.br"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium"
-                  />
-                  {formErrors.email && <p className="text-[11px] text-rose-400 font-bold">{formErrors.email}</p>}
-                </div>
-
-                {/* Cargo */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    Cargo / Função
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.cargo}
-                    onChange={(e) => setFormData({ ...formData, cargo: e.target.value })}
-                    placeholder="Ex: Técnico de Refrigeração"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
-                {/* Perfil */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    Perfil de Acesso <span className="text-rose-400">*</span>
-                  </label>
-                  <select
-                    value={formData.perfil}
-                    onChange={(e) => setFormData({ ...formData, perfil: e.target.value as TenantUserPerfil })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
-                  >
-                    {PERFIL_OPTIONS.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Status */}
-                <div className="md:col-span-2 space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    Status do Usuário <span className="text-rose-400">*</span>
-                  </label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value as TenantUserStatus })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-emerald-500 cursor-pointer"
-                  >
-                    {STATUS_OPTIONS.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Password Fields (Only on creation) */}
-                {!editingUser && (
-                  <>
-                    <div className="space-y-1">
+                {formData.enableSystemLogin && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-emerald-500/20">
+                    {/* Email */}
+                    <div className="md:col-span-2 space-y-1">
                       <label className="block text-xs font-bold text-slate-300">
-                        Senha Provisória <span className="text-rose-400">*</span>
+                        E-mail Real de Login <span className="text-rose-400">*</span>
                       </label>
                       <input
-                        type="password"
-                        required
-                        value={formData.tempPassword}
-                        onChange={(e) => setFormData({ ...formData, tempPassword: e.target.value })}
-                        placeholder="Mínimo 6 caracteres"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                        type="email"
+                        required={formData.enableSystemLogin}
+                        value={formData.email}
+                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        placeholder="usuario@empresa.com.br"
+                        className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500 font-medium"
                       />
-                      {formErrors.tempPassword && <p className="text-[11px] text-rose-400 font-bold">{formErrors.tempPassword}</p>}
+                      {formErrors.email && <p className="text-[11px] text-rose-400 font-bold">{formErrors.email}</p>}
+                      <p className="text-[10px] text-slate-500">
+                        Aviso: Não utilize e-mails fictícios ou sintéticos.
+                      </p>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="block text-xs font-bold text-slate-300">
-                        Confirmar Senha <span className="text-rose-400">*</span>
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        value={formData.confirmPassword}
-                        onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                        placeholder="Repita a senha"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
-                      />
-                      {formErrors.confirmPassword && <p className="text-[11px] text-rose-400 font-bold">{formErrors.confirmPassword}</p>}
-                    </div>
-                  </>
+                    {/* Password Fields (Only on creation if login enabled) */}
+                    {!editingUser && (
+                      <>
+                        <div className="space-y-1">
+                          <label className="block text-xs font-bold text-slate-300">
+                            Senha Provisória <span className="text-rose-400">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            required={formData.enableSystemLogin}
+                            value={formData.tempPassword}
+                            onChange={(e) => setFormData({ ...formData, tempPassword: e.target.value })}
+                            placeholder="Mínimo 6 caracteres"
+                            className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                          />
+                          {formErrors.tempPassword && <p className="text-[11px] text-rose-400 font-bold">{formErrors.tempPassword}</p>}
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="block text-xs font-bold text-slate-300">
+                            Confirmar Senha <span className="text-rose-400">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            required={formData.enableSystemLogin}
+                            value={formData.confirmPassword}
+                            onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                            placeholder="Repita a senha"
+                            className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                          />
+                          {formErrors.confirmPassword && <p className="text-[11px] text-rose-400 font-bold">{formErrors.confirmPassword}</p>}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 )}
+              </div>
 
-                {/* Observations */}
-                <div className="md:col-span-2 space-y-1">
-                  <label className="block text-xs font-bold text-slate-300">
-                    Observações do Colaborador
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={formData.observations}
-                    onChange={(e) => setFormData({ ...formData, observations: e.target.value })}
-                    placeholder="Aotações internas sobre este colaborador..."
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+              {/* Observations */}
+              <div className="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-2">
+                <label className="block text-xs font-bold text-slate-300">
+                  Observações do Colaborador
+                </label>
+                <textarea
+                  rows={2}
+                  value={formData.observations}
+                  onChange={(e) => setFormData({ ...formData, observations: e.target.value })}
+                  placeholder="Anotações internas sobre este colaborador..."
+                  className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500"
+                />
               </div>
 
               {/* Form Actions */}

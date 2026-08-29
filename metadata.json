@@ -1,6 +1,6 @@
 {
   "name": "Gerenciador de Recibos Multi-Empresa v4",
-  "description": "Plataforma Enterprise TechOS (BUILD 1.1.0-001 — NexusTech Knowledge AI: Biblioteca Técnica por Tenant, RAG com isolamento absoluto, suporte a PDF/DOCX/XLSX/TXT/PNG/JPG/ZIP e assistente de IA especialista)",
+  "description": "NexusTech OS SaaS Platform (BUILD C-03 — Platform Brand Management, Enterprise Access Control, IdentityCore, SessionCore, PermissionCore, e Biblioteca Técnica por Tenant)",
   "requestFramePermissions": [
     "camera"
   ],

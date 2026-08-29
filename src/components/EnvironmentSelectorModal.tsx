@@ -23,6 +23,8 @@ interface EnvironmentSelectorModalProps {
 export default function EnvironmentSelectorModal({ isOpen, onClose }: EnvironmentSelectorModalProps) {
   const {
     companies,
+    isCompaniesLoading,
+    companiesError,
     activeCompanyId,
     handleActiveCompanyChange,
     viewMode,
@@ -42,11 +44,13 @@ export default function EnvironmentSelectorModal({ isOpen, onClose }: Environmen
   const lastEnv = getStoredSuperAdminLastEnv();
   const isLastEnvRevoked = lastEnv?.viewMode === 'tenant' && lastEnv.tenantId && !companies.some(c => c.id === lastEnv.tenantId);
 
-  const filteredCompanies = companies.filter(c => 
-    c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.document?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.city?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const searchTermClean = searchTerm.trim().toLowerCase();
+  const filteredCompanies = companies.filter(c => {
+    const name = (c?.name || '').toLowerCase();
+    const doc = (c?.document || '').toLowerCase();
+    const city = (c?.city || '').toLowerCase();
+    return name.includes(searchTermClean) || doc.includes(searchTermClean) || city.includes(searchTermClean);
+  });
 
   const handleToggleAutoEnter = (e: React.ChangeEvent<HTMLInputElement>) => {
     const checked = e.target.checked;
@@ -265,9 +269,24 @@ export default function EnvironmentSelectorModal({ isOpen, onClose }: Environmen
 
             {/* Companies List */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {filteredCompanies.length === 0 ? (
+              {isCompaniesLoading && companies.length === 0 ? (
+                <div className="col-span-2 p-8 text-center bg-zinc-900/40 rounded-2xl border border-zinc-800/60 text-zinc-400 text-xs flex flex-col items-center justify-center gap-2">
+                  <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                  <span>Carregando empresas...</span>
+                </div>
+              ) : companiesError && companies.length === 0 ? (
+                <div className="col-span-2 p-8 text-center bg-red-950/20 rounded-2xl border border-red-500/30 text-red-400 text-xs flex flex-col items-center justify-center gap-2">
+                  <AlertCircle className="w-5 h-5 text-red-400" />
+                  <span>Não foi possível carregar as empresas.</span>
+                  <span className="text-[10px] text-zinc-500">{companiesError}</span>
+                </div>
+              ) : companies.length === 0 ? (
                 <div className="col-span-2 p-8 text-center bg-zinc-900/40 rounded-2xl border border-zinc-800/60 text-zinc-500 text-xs">
-                  Nenhuma empresa encontrada com o termo "{searchTerm}".
+                  Nenhuma empresa cadastrada.
+                </div>
+              ) : filteredCompanies.length === 0 ? (
+                <div className="col-span-2 p-8 text-center bg-zinc-900/40 rounded-2xl border border-zinc-800/60 text-zinc-500 text-xs">
+                  {searchTerm.trim() ? `Nenhuma empresa encontrada com o termo "${searchTerm}".` : 'Nenhuma empresa encontrada para esta busca.'}
                 </div>
               ) : (
                 filteredCompanies.map((company) => {

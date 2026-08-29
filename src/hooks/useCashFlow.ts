@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Transaction } from '../types';
 import { getStoredTransactions, saveTransactions } from '../utils';
 import { CashFlowService } from '../services/CashFlowService';

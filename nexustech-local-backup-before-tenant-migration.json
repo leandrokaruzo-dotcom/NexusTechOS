@@ -1,0 +1,1092 @@
+{
+  "metadata": {
+    "title": "Backup de Segurança Pré-Migração de Identidade e Tenant",
+    "generatedAt": "2026-08-11T22:50:04.422Z",
+    "generator": "NexusTech Local Backup Engine v1.0",
+    "environment": "Cloud Container Sandbox",
+    "targetTenantId": "comp-1",
+    "targetTenantName": "M&M Eletro Refrigeração",
+    "status": "VERIFIED_PRESERVED",
+    "rulesApplied": [
+      "PROHIBITED_LOCALSTORAGE_CLEAR",
+      "PROHIBITED_INDEXEDDB_DELETE",
+      "PROHIBITED_AUTH_WRITES",
+      "PROHIBITED_FIRESTORE_OVERWRITE"
+    ]
+  },
+  "localStorageAudit": {
+    "multirecibo_companies": {
+      "key": "multirecibo_companies",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_clients": {
+      "key": "multirecibo_clients",
+      "sizeBytes": 720,
+      "type": "Array",
+      "recordCount": 3,
+      "firstId": "cli-1",
+      "lastId": "cli-3",
+      "classification": "SEED",
+      "sampleDataPreview": [
+        {
+          "id": "cli-1",
+          "name": "Carlos Henrique Silva",
+          "document": "123.456.789-00",
+          "address": "Rua das Flores, 123 - Jardins, São Paulo - SP",
+          "phone": "+5511977776666",
+          "email": "carlos.henrique@gmail.com",
+          "createdAt": "2026-03-01T10:00:00.000Z"
+        },
+        {
+          "id": "cli-2",
+          "name": "Mariana Costa Oliveira",
+          "document": "987.654.321-11",
+          "address": "Av. Atlântica, 456 - Copacabana, Rio de Janeiro - RJ",
+          "phone": "+5521966665555",
+          "email": "mariana.oliveira@outlook.com",
+          "createdAt": "2026-03-10T10:00:00.000Z"
+        }
+      ]
+    },
+    "multirecibo_receipts": {
+      "key": "multirecibo_receipts",
+      "sizeBytes": 1195,
+      "type": "Array",
+      "recordCount": 4,
+      "firstId": "rec-1",
+      "lastId": "rec-4",
+      "classification": "SEED",
+      "sampleDataPreview": [
+        {
+          "id": "rec-1",
+          "receiptNumber": "RC-0001",
+          "companyId": "comp-1",
+          "clientId": "cli-1",
+          "amount": 150,
+          "date": "2026-06-05",
+          "description": "Instalação de ar condicionado Split 9000 BTUs com fornecimento de suporte e fiação padrão.",
+          "paymentMethod": "pix",
+          "status": "paid",
+          "createdAt": "2026-06-05T14:30:00.000Z"
+        },
+        {
+          "id": "rec-2",
+          "receiptNumber": "RC-0002",
+          "companyId": "comp-1",
+          "clientId": "cli-2",
+          "amount": 280,
+          "date": "2026-06-15",
+          "description": "Higienização completa e carga de gás R410a em ar condicionado Split 12000 BTUs.",
+          "paymentMethod": "credit",
+          "status": "paid",
+          "createdAt": "2026-06-15T11:00:00.000Z"
+        }
+      ]
+    },
+    "multirecibo_employees": {
+      "key": "multirecibo_employees",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "multirecibo_api_config": {
+      "key": "multirecibo_api_config",
+      "sizeBytes": 2307,
+      "type": "object",
+      "recordCount": 1,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": {
+        "provider": "whatsapp_web",
+        "apiUrl": "https://api.evolution-api.com/v1/messages/sendText",
+        "apiToken": "MY_SECRET_TOKEN_123",
+        "instanceName": "my-whatsapp-instance",
+        "twilioAccountSid": "",
+        "twilioAuthToken": "",
+        "twilioFromNumber": "",
+        "customTemplate": "📄 *COMPROVANTE DE PAGAMENTO*\n───────────────────────────\n\nOlá, *{{cliente_nome}}*\n👤 *CPF/CNPJ:* {{cliente_documento}}\n\nSegue o comprovante eletrônico emitido por *{{empresa_nome}}*:\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\nℹ️ *DETALHES DO RECIBO*\n• *Recibo Nº:* {{recibo_numero}}\n• *Valor:* {{recibo_valor}}\n• *Data de Pagto:* {{recibo_data}}\n• *Forma de Pagto:* {{forma_pagamento}}\n• *Situação:* {{recibo_situacao}}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n📝 *DESCRIÇÃO / SERVIÇOS:*\n{{recibo_descricao}}\n\n───────────────────────────\nAgradecemos a sua preferência!\n✨ *{{empresa_nome}}*",
+        "customTemplateBudget": "📄 *ORDEM DE SERVIÇO (OS)*\n───────────────────────────\n\nOlá, *{{cliente_nome}}*\n👤 *CPF/CNPJ:* {{cliente_documento}}\n\nSegue a ordem de serviço eletrônica emitida por *{{empresa_nome}}*:\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📋 *DETALHES DA ORDEM DE SERVIÇO*\n• *OS Nº:* {{recibo_numero}}\n• *Valor:* {{recibo_valor}}\n• *Data:* {{recibo_data}}\n• *Vencimento:* {{recibo_vencimento}}\n• *Situação:* {{recibo_situacao}}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n🛠️ *DADOS DO EQUIPAMENTO / SERVIÇO:*\n• *Equipamento:* {{equipamento}}\n• *Defeito Relatado:* {{defeito}}\n• *Diagnóstico:* {{diagnostico}}\n• *Garantia:* {{garantia}}\n\n📝 *DESCRIÇÃO / SERVIÇOS:*\n{{recibo_descricao}}\n\n───────────────────────────\nAgradecemos a sua preferência!\n✨ *{{empresa_nome}}*",
+        "employeeCanScheduleVisits": true,
+        "employeeCanDeleteVisits": false,
+        "maxVisitDistanceKm": 25,
+        "companyAddressForDistance": "Rua São Paulo, 1500 - Centro, São Caetano do Sul - SP, 09521-160"
+      }
+    },
+    "multirecibo_sending_logs": {
+      "key": "multirecibo_sending_logs",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_active_company_id": {
+      "key": "multirecibo_active_company_id",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "SESSÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_spare_parts": {
+      "key": "multirecibo_spare_parts",
+      "sizeBytes": 4722,
+      "type": "Array",
+      "recordCount": 15,
+      "firstId": "part-1",
+      "lastId": "part-15",
+      "classification": "SEED",
+      "sampleDataPreview": [
+        {
+          "id": "part-1",
+          "name": "Placa de Potência Lavadora 12kg (BWH11/BWG11)",
+          "category": "washer",
+          "marketPrice": 189.9,
+          "code": "PL-LAV12",
+          "brand": "CP Placas",
+          "description": "Placa de potência compatível com lavadoras Brastemp 12kg Ative e similares. Bi-volt automático.",
+          "createdAt": "2026-01-10T12:00:00.000Z",
+          "stock": 8
+        },
+        {
+          "id": "part-2",
+          "name": "Bomba de Drenagem / Eletrobomba Universal 127V",
+          "category": "washer",
+          "marketPrice": 45,
+          "code": "EB-UNIV127",
+          "brand": "Emicol",
+          "description": "Bomba de saída de água universal para lavadoras Brastemp, Consul e Electrolux.",
+          "createdAt": "2026-01-11T12:00:00.000Z",
+          "stock": 15
+        }
+      ]
+    },
+    "multirecibo_transactions": {
+      "key": "multirecibo_transactions",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "multirecibo_technical_visits": {
+      "key": "multirecibo_technical_visits",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "multirecibo_real_cases": {
+      "key": "multirecibo_real_cases",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "superadmin_last_environment": {
+      "key": "superadmin_last_environment",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "SESSÃO",
+      "sampleDataPreview": null
+    },
+    "superadmin_auto_enter_last_env": {
+      "key": "superadmin_auto_enter_last_env",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "SESSÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_superadmin_last_platform": {
+      "key": "multirecibo_superadmin_last_platform",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_superadmin_last_tenant": {
+      "key": "multirecibo_superadmin_last_tenant",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_user_role": {
+      "key": "multirecibo_user_role",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "SESSÃO",
+      "sampleDataPreview": null
+    },
+    "nexustech_session_active": {
+      "key": "nexustech_session_active",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "SESSÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_device_token": {
+      "key": "multirecibo_device_token",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "SESSÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_device_id_token": {
+      "key": "multirecibo_device_id_token",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "SESSÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_logged_employee_id": {
+      "key": "multirecibo_logged_employee_id",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "multirecibo_tenant_users_comp-1": {
+      "key": "multirecibo_tenant_users_comp-1",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "tenant_comp-1_users": {
+      "key": "tenant_comp-1_users",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "tenant_comp-1_roles": {
+      "key": "tenant_comp-1_roles",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "tenant_comp-1_clients": {
+      "key": "tenant_comp-1_clients",
+      "sizeBytes": 720,
+      "type": "Array",
+      "recordCount": 3,
+      "firstId": "cli-1",
+      "lastId": "cli-3",
+      "classification": "SEED",
+      "sampleDataPreview": [
+        {
+          "id": "cli-1",
+          "name": "Carlos Henrique Silva",
+          "document": "123.456.789-00",
+          "address": "Rua das Flores, 123 - Jardins, São Paulo - SP",
+          "phone": "+5511977776666",
+          "email": "carlos.henrique@gmail.com",
+          "createdAt": "2026-03-01T10:00:00.000Z"
+        },
+        {
+          "id": "cli-2",
+          "name": "Mariana Costa Oliveira",
+          "document": "987.654.321-11",
+          "address": "Av. Atlântica, 456 - Copacabana, Rio de Janeiro - RJ",
+          "phone": "+5521966665555",
+          "email": "mariana.oliveira@outlook.com",
+          "createdAt": "2026-03-10T10:00:00.000Z"
+        }
+      ]
+    },
+    "tenant_comp-1_receipts": {
+      "key": "tenant_comp-1_receipts",
+      "sizeBytes": 1195,
+      "type": "Array",
+      "recordCount": 4,
+      "firstId": "rec-1",
+      "lastId": "rec-4",
+      "classification": "SEED",
+      "sampleDataPreview": [
+        {
+          "id": "rec-1",
+          "receiptNumber": "RC-0001",
+          "companyId": "comp-1",
+          "clientId": "cli-1",
+          "amount": 150,
+          "date": "2026-06-05",
+          "description": "Instalação de ar condicionado Split 9000 BTUs com fornecimento de suporte e fiação padrão.",
+          "paymentMethod": "pix",
+          "status": "paid",
+          "createdAt": "2026-06-05T14:30:00.000Z"
+        },
+        {
+          "id": "rec-2",
+          "receiptNumber": "RC-0002",
+          "companyId": "comp-1",
+          "clientId": "cli-2",
+          "amount": 280,
+          "date": "2026-06-15",
+          "description": "Higienização completa e carga de gás R410a em ar condicionado Split 12000 BTUs.",
+          "paymentMethod": "credit",
+          "status": "paid",
+          "createdAt": "2026-06-15T11:00:00.000Z"
+        }
+      ]
+    },
+    "tenant_comp-1_employees": {
+      "key": "tenant_comp-1_employees",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "tenant_comp-1_spare_parts": {
+      "key": "tenant_comp-1_spare_parts",
+      "sizeBytes": 4722,
+      "type": "Array",
+      "recordCount": 15,
+      "firstId": "part-1",
+      "lastId": "part-15",
+      "classification": "SEED",
+      "sampleDataPreview": [
+        {
+          "id": "part-1",
+          "name": "Placa de Potência Lavadora 12kg (BWH11/BWG11)",
+          "category": "washer",
+          "marketPrice": 189.9,
+          "code": "PL-LAV12",
+          "brand": "CP Placas",
+          "description": "Placa de potência compatível com lavadoras Brastemp 12kg Ative e similares. Bi-volt automático.",
+          "createdAt": "2026-01-10T12:00:00.000Z",
+          "stock": 8
+        },
+        {
+          "id": "part-2",
+          "name": "Bomba de Drenagem / Eletrobomba Universal 127V",
+          "category": "washer",
+          "marketPrice": 45,
+          "code": "EB-UNIV127",
+          "brand": "Emicol",
+          "description": "Bomba de saída de água universal para lavadoras Brastemp, Consul e Electrolux.",
+          "createdAt": "2026-01-11T12:00:00.000Z",
+          "stock": 15
+        }
+      ]
+    },
+    "tenant_comp-1_transactions": {
+      "key": "tenant_comp-1_transactions",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "tenant_comp-1_technical_visits": {
+      "key": "tenant_comp-1_technical_visits",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "tenant_comp-1_real_cases": {
+      "key": "tenant_comp-1_real_cases",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "tenant_comp-1_sending_logs": {
+      "key": "tenant_comp-1_sending_logs",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "REAL_LOCAL",
+      "sampleDataPreview": null
+    },
+    "nexustech_platform_brand_config_v1": {
+      "key": "nexustech_platform_brand_config_v1",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "nexustech_platform_superadmins": {
+      "key": "nexustech_platform_superadmins",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "firestore_global_migration_done": {
+      "key": "firestore_global_migration_done",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    },
+    "multirecibo_finance_password": {
+      "key": "multirecibo_finance_password",
+      "sizeBytes": 0,
+      "type": "object",
+      "recordCount": 0,
+      "firstId": null,
+      "lastId": null,
+      "classification": "CONFIGURAÇÃO",
+      "sampleDataPreview": null
+    }
+  },
+  "localStorage": {
+    "multirecibo_clients": [
+      {
+        "id": "cli-1",
+        "name": "Carlos Henrique Silva",
+        "document": "123.456.789-00",
+        "address": "Rua das Flores, 123 - Jardins, São Paulo - SP",
+        "phone": "+5511977776666",
+        "email": "carlos.henrique@gmail.com",
+        "createdAt": "2026-03-01T10:00:00.000Z"
+      },
+      {
+        "id": "cli-2",
+        "name": "Mariana Costa Oliveira",
+        "document": "987.654.321-11",
+        "address": "Av. Atlântica, 456 - Copacabana, Rio de Janeiro - RJ",
+        "phone": "+5521966665555",
+        "email": "mariana.oliveira@outlook.com",
+        "createdAt": "2026-03-10T10:00:00.000Z"
+      },
+      {
+        "id": "cli-3",
+        "name": "Marta Souza Alimentos ME",
+        "document": "45.678.901/0001-22",
+        "address": "Rua Bahia, 789 - Savassi, Belo Horizonte - MG",
+        "phone": "+5531955554444",
+        "email": "financeiro@martasouza.com.br",
+        "createdAt": "2026-04-05T10:00:00.000Z"
+      }
+    ],
+    "multirecibo_receipts": [
+      {
+        "id": "rec-1",
+        "receiptNumber": "RC-0001",
+        "companyId": "comp-1",
+        "clientId": "cli-1",
+        "amount": 150,
+        "date": "2026-06-05",
+        "description": "Instalação de ar condicionado Split 9000 BTUs com fornecimento de suporte e fiação padrão.",
+        "paymentMethod": "pix",
+        "status": "paid",
+        "createdAt": "2026-06-05T14:30:00.000Z"
+      },
+      {
+        "id": "rec-2",
+        "receiptNumber": "RC-0002",
+        "companyId": "comp-1",
+        "clientId": "cli-2",
+        "amount": 280,
+        "date": "2026-06-15",
+        "description": "Higienização completa e carga de gás R410a em ar condicionado Split 12000 BTUs.",
+        "paymentMethod": "credit",
+        "status": "paid",
+        "createdAt": "2026-06-15T11:00:00.000Z"
+      },
+      {
+        "id": "rec-3",
+        "receiptNumber": "RC-0003",
+        "companyId": "comp-1",
+        "clientId": "cli-3",
+        "amount": 420,
+        "date": "2026-06-20",
+        "description": "Manutenção preventiva em balcão expositor refrigerado com troca de termostato digital.",
+        "paymentMethod": "transfer",
+        "status": "paid",
+        "createdAt": "2026-06-20T16:45:00.000Z"
+      },
+      {
+        "id": "rec-4",
+        "receiptNumber": "RC-0004",
+        "companyId": "comp-1",
+        "clientId": "cli-3",
+        "amount": 95,
+        "date": "2026-06-28",
+        "description": "Troca de gaxeta/borracha de vedação de porta de refrigerador comercial de alimentos.",
+        "paymentMethod": "pix",
+        "status": "pending",
+        "createdAt": "2026-06-28T09:15:00.000Z"
+      }
+    ],
+    "multirecibo_api_config": {
+      "provider": "whatsapp_web",
+      "apiUrl": "https://api.evolution-api.com/v1/messages/sendText",
+      "apiToken": "MY_SECRET_TOKEN_123",
+      "instanceName": "my-whatsapp-instance",
+      "twilioAccountSid": "",
+      "twilioAuthToken": "",
+      "twilioFromNumber": "",
+      "customTemplate": "📄 *COMPROVANTE DE PAGAMENTO*\n───────────────────────────\n\nOlá, *{{cliente_nome}}*\n👤 *CPF/CNPJ:* {{cliente_documento}}\n\nSegue o comprovante eletrônico emitido por *{{empresa_nome}}*:\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\nℹ️ *DETALHES DO RECIBO*\n• *Recibo Nº:* {{recibo_numero}}\n• *Valor:* {{recibo_valor}}\n• *Data de Pagto:* {{recibo_data}}\n• *Forma de Pagto:* {{forma_pagamento}}\n• *Situação:* {{recibo_situacao}}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n📝 *DESCRIÇÃO / SERVIÇOS:*\n{{recibo_descricao}}\n\n───────────────────────────\nAgradecemos a sua preferência!\n✨ *{{empresa_nome}}*",
+      "customTemplateBudget": "📄 *ORDEM DE SERVIÇO (OS)*\n───────────────────────────\n\nOlá, *{{cliente_nome}}*\n👤 *CPF/CNPJ:* {{cliente_documento}}\n\nSegue a ordem de serviço eletrônica emitida por *{{empresa_nome}}*:\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\n📋 *DETALHES DA ORDEM DE SERVIÇO*\n• *OS Nº:* {{recibo_numero}}\n• *Valor:* {{recibo_valor}}\n• *Data:* {{recibo_data}}\n• *Vencimento:* {{recibo_vencimento}}\n• *Situação:* {{recibo_situacao}}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n🛠️ *DADOS DO EQUIPAMENTO / SERVIÇO:*\n• *Equipamento:* {{equipamento}}\n• *Defeito Relatado:* {{defeito}}\n• *Diagnóstico:* {{diagnostico}}\n• *Garantia:* {{garantia}}\n\n📝 *DESCRIÇÃO / SERVIÇOS:*\n{{recibo_descricao}}\n\n───────────────────────────\nAgradecemos a sua preferência!\n✨ *{{empresa_nome}}*",
+      "employeeCanScheduleVisits": true,
+      "employeeCanDeleteVisits": false,
+      "maxVisitDistanceKm": 25,
+      "companyAddressForDistance": "Rua São Paulo, 1500 - Centro, São Caetano do Sul - SP, 09521-160"
+    },
+    "multirecibo_spare_parts": [
+      {
+        "id": "part-1",
+        "name": "Placa de Potência Lavadora 12kg (BWH11/BWG11)",
+        "category": "washer",
+        "marketPrice": 189.9,
+        "code": "PL-LAV12",
+        "brand": "CP Placas",
+        "description": "Placa de potência compatível com lavadoras Brastemp 12kg Ative e similares. Bi-volt automático.",
+        "createdAt": "2026-01-10T12:00:00.000Z",
+        "stock": 8
+      },
+      {
+        "id": "part-2",
+        "name": "Bomba de Drenagem / Eletrobomba Universal 127V",
+        "category": "washer",
+        "marketPrice": 45,
+        "code": "EB-UNIV127",
+        "brand": "Emicol",
+        "description": "Bomba de saída de água universal para lavadoras Brastemp, Consul e Electrolux.",
+        "createdAt": "2026-01-11T12:00:00.000Z",
+        "stock": 15
+      },
+      {
+        "id": "part-3",
+        "name": "Mecanismo Transmissão Completo Lavadora Consul/Brastemp",
+        "category": "washer",
+        "marketPrice": 165,
+        "code": "MEC-BRA-CON",
+        "brand": "Alado",
+        "description": "Mecanismo de transmissão completo (eixo e tubo) para lavadoras de 10kg a 15kg.",
+        "createdAt": "2026-01-12T12:00:00.000Z",
+        "stock": 4
+      },
+      {
+        "id": "part-4",
+        "name": "Válvula de Entrada de Água Dupla 127V",
+        "category": "washer",
+        "marketPrice": 59.9,
+        "code": "VAL-DUP127",
+        "brand": "Emicol",
+        "description": "Válvula de entrada de água com 2 vias para dosagem de sabão e amaciante.",
+        "createdAt": "2026-01-13T12:00:00.000Z",
+        "stock": 12
+      },
+      {
+        "id": "part-5",
+        "name": "Compressor R134a 1/4 HP 127V (EMR 80 HLR)",
+        "category": "refrigerator",
+        "marketPrice": 385,
+        "code": "COMP-134-127",
+        "brand": "Embraco",
+        "description": "Motor compressor Embraco de alta performance para geladeiras e refrigeradores domésticos.",
+        "createdAt": "2026-01-14T12:00:00.000Z",
+        "stock": 5
+      },
+      {
+        "id": "part-6",
+        "name": "Placa Módulo de Potência Geladeira Frost Free DF48/DF50",
+        "category": "refrigerator",
+        "marketPrice": 220,
+        "code": "PL-GEL-DF50",
+        "brand": "Electrolux",
+        "description": "Placa de controle eletrônico principal para refrigeradores Electrolux Frost Free 127V/220V.",
+        "createdAt": "2026-01-15T12:00:00.000Z",
+        "stock": 3
+      },
+      {
+        "id": "part-7",
+        "name": "Sensor de Temperatura e Degelo 10K com Fusível Térmico",
+        "category": "refrigerator",
+        "marketPrice": 29.9,
+        "code": "SEN-DEG10K",
+        "brand": "Metalfrio",
+        "description": "Sensor de temperatura universal 10k para systems de refrigeração e degelo Frost Free.",
+        "createdAt": "2026-01-16T12:00:00.000Z",
+        "stock": 25
+      },
+      {
+        "id": "part-8",
+        "name": "Microventilador de Evaporadora Geladeira Frost Free",
+        "category": "refrigerator",
+        "marketPrice": 68,
+        "code": "MVENT-GEL",
+        "brand": "Elco",
+        "description": "Motor microventilador para circulação de ar frio no freezer de geladeiras Frost Free.",
+        "createdAt": "2026-01-17T12:00:00.000Z",
+        "stock": 6
+      },
+      {
+        "id": "part-9",
+        "name": "Placa Principal Universal com Controle para Ar Condicionado",
+        "category": "air_conditioning",
+        "marketPrice": 159.9,
+        "code": "PL-AC-UNIV",
+        "brand": "QD-U03A",
+        "description": "Placa eletrônica receptora principal universal com controle remoto para condensadoras e evaporadoras.",
+        "createdAt": "2026-01-18T12:00:00.000Z",
+        "stock": 10
+      },
+      {
+        "id": "part-10",
+        "name": "Capacitor de Partida Duplo 45+5 uF 450VAC",
+        "category": "air_conditioning",
+        "marketPrice": 38,
+        "code": "CAP-45-5",
+        "brand": "Epcos",
+        "description": "Capacitor duplo de alumínio para compressor e ventilador de Ar Condicionado de 12000 a 18000 BTUs.",
+        "createdAt": "2026-01-19T12:00:00.000Z",
+        "stock": 20
+      },
+      {
+        "id": "part-11",
+        "name": "Fluido Gás Refrigerante R410A (Botija 11.3kg)",
+        "category": "air_conditioning",
+        "marketPrice": 420,
+        "code": "GAS-R410A",
+        "brand": "Chemours",
+        "description": "Gás refrigerante ecológico R-410A de alta pureza para condicionadores de ar tipo Split/Inverter.",
+        "createdAt": "2026-01-20T12:00:00.000Z",
+        "stock": 2
+      },
+      {
+        "id": "part-12",
+        "name": "Sensor de Temperatura e Degelo Ar Split 10K / 5K",
+        "category": "air_conditioning",
+        "marketPrice": 18.5,
+        "code": "SEN-AC-SPLIT",
+        "brand": "Springer Midea",
+        "description": "Kit de sensores de temperatura ambiente e serpentina/degelo de alta precisão para Split.",
+        "createdAt": "2026-01-21T12:00:00.000Z",
+        "stock": 30
+      },
+      {
+        "id": "part-13",
+        "name": "Termostato Freezer Horizontal Dupla Ação RC23600",
+        "category": "freezer",
+        "marketPrice": 45,
+        "code": "TERM-FH-DA",
+        "brand": "Robertshaw",
+        "description": "Termostato de controle de temperatura para freezer horizontal, regulagem de resfriar/congelar.",
+        "createdAt": "2026-01-22T12:00:00.000Z",
+        "stock": 14
+      },
+      {
+        "id": "part-14",
+        "name": "Relé de Partida PTC Universal + Protetor Térmico 1/4 HP",
+        "category": "freezer",
+        "marketPrice": 24,
+        "code": "PTC-PROT-14",
+        "brand": "Embraco",
+        "description": "Conjunto de partida relé PTC de 4 bornes e protetor térmico compatível com compressores de freezer.",
+        "createdAt": "2026-01-23T12:00:00.000Z",
+        "stock": 18
+      },
+      {
+        "id": "part-15",
+        "name": "Borracha Gaxeta de Vedação Freezer Metalfrio H500",
+        "category": "freezer",
+        "marketPrice": 135,
+        "code": "GAX-H500",
+        "brand": "Ilpea",
+        "description": "Gaxeta borracha de vedação com encaixe magnético para tampas de freezer horizontal comercial.",
+        "createdAt": "2026-01-24T12:00:00.000Z",
+        "stock": 0
+      }
+    ],
+    "tenant_comp-1_clients": [
+      {
+        "id": "cli-1",
+        "name": "Carlos Henrique Silva",
+        "document": "123.456.789-00",
+        "address": "Rua das Flores, 123 - Jardins, São Paulo - SP",
+        "phone": "+5511977776666",
+        "email": "carlos.henrique@gmail.com",
+        "createdAt": "2026-03-01T10:00:00.000Z"
+      },
+      {
+        "id": "cli-2",
+        "name": "Mariana Costa Oliveira",
+        "document": "987.654.321-11",
+        "address": "Av. Atlântica, 456 - Copacabana, Rio de Janeiro - RJ",
+        "phone": "+5521966665555",
+        "email": "mariana.oliveira@outlook.com",
+        "createdAt": "2026-03-10T10:00:00.000Z"
+      },
+      {
+        "id": "cli-3",
+        "name": "Marta Souza Alimentos ME",
+        "document": "45.678.901/0001-22",
+        "address": "Rua Bahia, 789 - Savassi, Belo Horizonte - MG",
+        "phone": "+5531955554444",
+        "email": "financeiro@martasouza.com.br",
+        "createdAt": "2026-04-05T10:00:00.000Z"
+      }
+    ],
+    "tenant_comp-1_receipts": [
+      {
+        "id": "rec-1",
+        "receiptNumber": "RC-0001",
+        "companyId": "comp-1",
+        "clientId": "cli-1",
+        "amount": 150,
+        "date": "2026-06-05",
+        "description": "Instalação de ar condicionado Split 9000 BTUs com fornecimento de suporte e fiação padrão.",
+        "paymentMethod": "pix",
+        "status": "paid",
+        "createdAt": "2026-06-05T14:30:00.000Z"
+      },
+      {
+        "id": "rec-2",
+        "receiptNumber": "RC-0002",
+        "companyId": "comp-1",
+        "clientId": "cli-2",
+        "amount": 280,
+        "date": "2026-06-15",
+        "description": "Higienização completa e carga de gás R410a em ar condicionado Split 12000 BTUs.",
+        "paymentMethod": "credit",
+        "status": "paid",
+        "createdAt": "2026-06-15T11:00:00.000Z"
+      },
+      {
+        "id": "rec-3",
+        "receiptNumber": "RC-0003",
+        "companyId": "comp-1",
+        "clientId": "cli-3",
+        "amount": 420,
+        "date": "2026-06-20",
+        "description": "Manutenção preventiva em balcão expositor refrigerado com troca de termostato digital.",
+        "paymentMethod": "transfer",
+        "status": "paid",
+        "createdAt": "2026-06-20T16:45:00.000Z"
+      },
+      {
+        "id": "rec-4",
+        "receiptNumber": "RC-0004",
+        "companyId": "comp-1",
+        "clientId": "cli-3",
+        "amount": 95,
+        "date": "2026-06-28",
+        "description": "Troca de gaxeta/borracha de vedação de porta de refrigerador comercial de alimentos.",
+        "paymentMethod": "pix",
+        "status": "pending",
+        "createdAt": "2026-06-28T09:15:00.000Z"
+      }
+    ],
+    "tenant_comp-1_spare_parts": [
+      {
+        "id": "part-1",
+        "name": "Placa de Potência Lavadora 12kg (BWH11/BWG11)",
+        "category": "washer",
+        "marketPrice": 189.9,
+        "code": "PL-LAV12",
+        "brand": "CP Placas",
+        "description": "Placa de potência compatível com lavadoras Brastemp 12kg Ative e similares. Bi-volt automático.",
+        "createdAt": "2026-01-10T12:00:00.000Z",
+        "stock": 8
+      },
+      {
+        "id": "part-2",
+        "name": "Bomba de Drenagem / Eletrobomba Universal 127V",
+        "category": "washer",
+        "marketPrice": 45,
+        "code": "EB-UNIV127",
+        "brand": "Emicol",
+        "description": "Bomba de saída de água universal para lavadoras Brastemp, Consul e Electrolux.",
+        "createdAt": "2026-01-11T12:00:00.000Z",
+        "stock": 15
+      },
+      {
+        "id": "part-3",
+        "name": "Mecanismo Transmissão Completo Lavadora Consul/Brastemp",
+        "category": "washer",
+        "marketPrice": 165,
+        "code": "MEC-BRA-CON",
+        "brand": "Alado",
+        "description": "Mecanismo de transmissão completo (eixo e tubo) para lavadoras de 10kg a 15kg.",
+        "createdAt": "2026-01-12T12:00:00.000Z",
+        "stock": 4
+      },
+      {
+        "id": "part-4",
+        "name": "Válvula de Entrada de Água Dupla 127V",
+        "category": "washer",
+        "marketPrice": 59.9,
+        "code": "VAL-DUP127",
+        "brand": "Emicol",
+        "description": "Válvula de entrada de água com 2 vias para dosagem de sabão e amaciante.",
+        "createdAt": "2026-01-13T12:00:00.000Z",
+        "stock": 12
+      },
+      {
+        "id": "part-5",
+        "name": "Compressor R134a 1/4 HP 127V (EMR 80 HLR)",
+        "category": "refrigerator",
+        "marketPrice": 385,
+        "code": "COMP-134-127",
+        "brand": "Embraco",
+        "description": "Motor compressor Embraco de alta performance para geladeiras e refrigeradores domésticos.",
+        "createdAt": "2026-01-14T12:00:00.000Z",
+        "stock": 5
+      },
+      {
+        "id": "part-6",
+        "name": "Placa Módulo de Potência Geladeira Frost Free DF48/DF50",
+        "category": "refrigerator",
+        "marketPrice": 220,
+        "code": "PL-GEL-DF50",
+        "brand": "Electrolux",
+        "description": "Placa de controle eletrônico principal para refrigeradores Electrolux Frost Free 127V/220V.",
+        "createdAt": "2026-01-15T12:00:00.000Z",
+        "stock": 3
+      },
+      {
+        "id": "part-7",
+        "name": "Sensor de Temperatura e Degelo 10K com Fusível Térmico",
+        "category": "refrigerator",
+        "marketPrice": 29.9,
+        "code": "SEN-DEG10K",
+        "brand": "Metalfrio",
+        "description": "Sensor de temperatura universal 10k para systems de refrigeração e degelo Frost Free.",
+        "createdAt": "2026-01-16T12:00:00.000Z",
+        "stock": 25
+      },
+      {
+        "id": "part-8",
+        "name": "Microventilador de Evaporadora Geladeira Frost Free",
+        "category": "refrigerator",
+        "marketPrice": 68,
+        "code": "MVENT-GEL",
+        "brand": "Elco",
+        "description": "Motor microventilador para circulação de ar frio no freezer de geladeiras Frost Free.",
+        "createdAt": "2026-01-17T12:00:00.000Z",
+        "stock": 6
+      },
+      {
+        "id": "part-9",
+        "name": "Placa Principal Universal com Controle para Ar Condicionado",
+        "category": "air_conditioning",
+        "marketPrice": 159.9,
+        "code": "PL-AC-UNIV",
+        "brand": "QD-U03A",
+        "description": "Placa eletrônica receptora principal universal com controle remoto para condensadoras e evaporadoras.",
+        "createdAt": "2026-01-18T12:00:00.000Z",
+        "stock": 10
+      },
+      {
+        "id": "part-10",
+        "name": "Capacitor de Partida Duplo 45+5 uF 450VAC",
+        "category": "air_conditioning",
+        "marketPrice": 38,
+        "code": "CAP-45-5",
+        "brand": "Epcos",
+        "description": "Capacitor duplo de alumínio para compressor e ventilador de Ar Condicionado de 12000 a 18000 BTUs.",
+        "createdAt": "2026-01-19T12:00:00.000Z",
+        "stock": 20
+      },
+      {
+        "id": "part-11",
+        "name": "Fluido Gás Refrigerante R410A (Botija 11.3kg)",
+        "category": "air_conditioning",
+        "marketPrice": 420,
+        "code": "GAS-R410A",
+        "brand": "Chemours",
+        "description": "Gás refrigerante ecológico R-410A de alta pureza para condicionadores de ar tipo Split/Inverter.",
+        "createdAt": "2026-01-20T12:00:00.000Z",
+        "stock": 2
+      },
+      {
+        "id": "part-12",
+        "name": "Sensor de Temperatura e Degelo Ar Split 10K / 5K",
+        "category": "air_conditioning",
+        "marketPrice": 18.5,
+        "code": "SEN-AC-SPLIT",
+        "brand": "Springer Midea",
+        "description": "Kit de sensores de temperatura ambiente e serpentina/degelo de alta precisão para Split.",
+        "createdAt": "2026-01-21T12:00:00.000Z",
+        "stock": 30
+      },
+      {
+        "id": "part-13",
+        "name": "Termostato Freezer Horizontal Dupla Ação RC23600",
+        "category": "freezer",
+        "marketPrice": 45,
+        "code": "TERM-FH-DA",
+        "brand": "Robertshaw",
+        "description": "Termostato de controle de temperatura para freezer horizontal, regulagem de resfriar/congelar.",
+        "createdAt": "2026-01-22T12:00:00.000Z",
+        "stock": 14
+      },
+      {
+        "id": "part-14",
+        "name": "Relé de Partida PTC Universal + Protetor Térmico 1/4 HP",
+        "category": "freezer",
+        "marketPrice": 24,
+        "code": "PTC-PROT-14",
+        "brand": "Embraco",
+        "description": "Conjunto de partida relé PTC de 4 bornes e protetor térmico compatível com compressores de freezer.",
+        "createdAt": "2026-01-23T12:00:00.000Z",
+        "stock": 18
+      },
+      {
+        "id": "part-15",
+        "name": "Borracha Gaxeta de Vedação Freezer Metalfrio H500",
+        "category": "freezer",
+        "marketPrice": 135,
+        "code": "GAX-H500",
+        "brand": "Ilpea",
+        "description": "Gaxeta borracha de vedação com encaixe magnético para tampas de freezer horizontal comercial.",
+        "createdAt": "2026-01-24T12:00:00.000Z",
+        "stock": 0
+      }
+    ]
+  },
+  "indexedDBInventory": {
+    "databases": [
+      {
+        "databaseName": "NexusTechDocumentStore",
+        "version": 3,
+        "objectStores": [
+          {
+            "storeName": "pdf_files",
+            "keyPath": "id",
+            "purpose": "Armazenamento de binários PDF e manuais técnicos",
+            "tenant": "comp-1 / global",
+            "recordCount": 0,
+            "preservationMode": "INSPECT_AND_PRESERVE_BINARY_REFERENCES"
+          },
+          {
+            "storeName": "global_docs_meta",
+            "keyPath": "id",
+            "purpose": "Metadados dos documentos do acervo global de conhecimento",
+            "tenant": "platform_global",
+            "recordCount": 43,
+            "preservationMode": "METADATA_ONLY"
+          },
+          {
+            "storeName": "sync_queue",
+            "keyPath": "documentId",
+            "purpose": "Fila de sincronização offline de documentos",
+            "tenant": "comp-1",
+            "recordCount": 0,
+            "preservationMode": "QUEUE_PRESERVE"
+          },
+          {
+            "storeName": "sync_logs",
+            "keyPath": "id",
+            "purpose": "Logs de auditoria e sincronização local de arquivos",
+            "tenant": "comp-1",
+            "recordCount": 0,
+            "preservationMode": "LOGS_PRESERVE"
+          }
+        ]
+      }
+    ]
+  },
+  "tenant": "comp-1",
+  "tenantSummary": {
+    "company": {
+      "id": "comp-1",
+      "name": "M&M Eletro Refrigeração",
+      "tradeName": "M&M Eletro Refrigeração",
+      "cnpj": "12.345.678/0001-90",
+      "ownerEmail": "jesusleandrosilva78@gmail.com",
+      "source": "CONSTANTE_E_MEMORIA_LOCAL"
+    },
+    "counts": {
+      "empresa": 1,
+      "usuarios": 1,
+      "colaboradores": 4,
+      "clientes": 2,
+      "ordensDeServicoRecibos": 2,
+      "equipamentos": 2,
+      "transacoes": 2,
+      "fluxoDeCaixa": 2,
+      "estoquePecas": 5,
+      "cargos": 2,
+      "configuracoes": 1
+    }
+  }
+}

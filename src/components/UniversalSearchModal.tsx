@@ -100,17 +100,21 @@ export default function UniversalSearchModal({
     const searchMatches: SearchResult[] = [];
 
     // 1. Search Clients (Name, Phone, Email)
-    clients.forEach((c) => {
+    (clients || []).forEach((c) => {
+      if (!c) return;
+      const name = c.name || '';
+      const phone = c.phone || '';
+      const email = c.email || '';
       if (
-        c.name.toLowerCase().includes(term) ||
-        (c.phone && c.phone.includes(term)) ||
-        (c.email && c.email.toLowerCase().includes(term))
+        name.toLowerCase().includes(term) ||
+        phone.includes(term) ||
+        email.toLowerCase().includes(term)
       ) {
         searchMatches.push({
           id: `client-${c.id}`,
           category: 'client',
-          title: c.name,
-          subtitle: `Telefone: ${c.phone || 'N/A'} • CPF/CNPJ: ${c.document || 'N/A'}`,
+          title: name || 'Cliente sem nome',
+          subtitle: `Telefone: ${phone || 'N/A'} • CPF/CNPJ: ${c.document || 'N/A'}`,
           badge: 'Cliente',
           originalData: c
         });
@@ -118,20 +122,21 @@ export default function UniversalSearchModal({
     });
 
     // 2. Search Receipts / OSs (Receipt Number, Equipment, Defect, Diagnosis, Serial Number)
-    receipts.forEach((r) => {
-      const matchNum = r.receiptNumber?.toLowerCase().includes(term);
-      const matchClientName = r.clientName?.toLowerCase().includes(term);
-      const matchEquipment = r.equipment?.toLowerCase().includes(term);
-      const matchDefect = r.defect?.toLowerCase().includes(term);
-      const matchDiag = r.diagnosis?.toLowerCase().includes(term);
-      const matchSerial = r.serialNumber?.toLowerCase().includes(term);
+    (receipts || []).forEach((r) => {
+      if (!r) return;
+      const matchNum = r.receiptNumber ? r.receiptNumber.toLowerCase().includes(term) : false;
+      const matchClientName = r.clientName ? r.clientName.toLowerCase().includes(term) : false;
+      const matchEquipment = r.equipment ? r.equipment.toLowerCase().includes(term) : false;
+      const matchDefect = r.defect ? r.defect.toLowerCase().includes(term) : false;
+      const matchDiag = r.diagnosis ? r.diagnosis.toLowerCase().includes(term) : false;
+      const matchSerial = r.serialNumber ? r.serialNumber.toLowerCase().includes(term) : false;
 
       if (matchNum || matchClientName || matchEquipment || matchDefect || matchDiag || matchSerial) {
         const docLabel = r.type === 'budget' ? 'Ordem de Serviço' : r.type === 'used_sale' ? 'Venda de Usado' : 'Recibo';
         searchMatches.push({
           id: `os-${r.id}`,
           category: 'os',
-          title: `${docLabel} #${r.receiptNumber}`,
+          title: `${docLabel} #${r.receiptNumber || r.id}`,
           subtitle: `Cliente: ${r.clientName || 'N/A'} • Equipamento: ${r.equipment || 'N/A'}`,
           badge: r.type === 'budget' ? 'OS' : r.type === 'used_sale' ? 'Venda' : 'Recibo',
           originalData: r
@@ -140,18 +145,23 @@ export default function UniversalSearchModal({
     });
 
     // 3. Search Active Spare Parts (Code, Name, Brand, Category)
-    spareParts.forEach((p) => {
+    (spareParts || []).forEach((p) => {
+      if (!p) return;
+      const name = p.name || '';
+      const code = p.code || '';
+      const brand = p.brand || '';
+      const category = p.category || '';
       if (
-        p.name.toLowerCase().includes(term) ||
-        p.code.toLowerCase().includes(term) ||
-        (p.brand && p.brand.toLowerCase().includes(term)) ||
-        p.category.toLowerCase().includes(term)
+        name.toLowerCase().includes(term) ||
+        code.toLowerCase().includes(term) ||
+        brand.toLowerCase().includes(term) ||
+        category.toLowerCase().includes(term)
       ) {
         searchMatches.push({
           id: `part-${p.id}`,
           category: 'part',
-          title: p.name,
-          subtitle: `Código: ${p.code} • Marca: ${p.brand || 'N/A'} • Estoque: ${p.stock} un.`,
+          title: name || 'Peça sem nome',
+          subtitle: `Código: ${code || 'N/A'} • Marca: ${brand || 'N/A'} • Estoque: ${p.stock ?? 0} un.`,
           badge: 'Estoque',
           originalData: p
         });
@@ -159,18 +169,23 @@ export default function UniversalSearchModal({
     });
 
     // 4. Search Technical components library
-    INITIAL_COMPONENTS.forEach((comp) => {
+    (INITIAL_COMPONENTS || []).forEach((comp) => {
+      if (!comp) return;
+      const name = comp.name || '';
+      const desc = comp.description || '';
+      const func = comp.function || '';
+      const equiv = comp.equivalents || '';
       if (
-        comp.name.toLowerCase().includes(term) ||
-        comp.description.toLowerCase().includes(term) ||
-        comp.function.toLowerCase().includes(term) ||
-        (comp.equivalents && comp.equivalents.toLowerCase().includes(term))
+        name.toLowerCase().includes(term) ||
+        desc.toLowerCase().includes(term) ||
+        func.toLowerCase().includes(term) ||
+        equiv.toLowerCase().includes(term)
       ) {
         searchMatches.push({
           id: `comp-${comp.id}`,
           category: 'component',
-          title: comp.name,
-          subtitle: `${comp.type} • Função: ${comp.function}`,
+          title: name,
+          subtitle: `${comp.type || 'Componente'} • Função: ${func}`,
           badge: 'Componente Técnico',
           originalData: comp
         });
@@ -178,18 +193,23 @@ export default function UniversalSearchModal({
     });
 
     // 5. Search Technical Error codes library
-    INITIAL_ERROR_CODES.forEach((err) => {
+    (INITIAL_ERROR_CODES || []).forEach((err) => {
+      if (!err) return;
+      const code = err.code || '';
+      const name = err.name || '';
+      const desc = err.description || '';
+      const prob = err.probableCause || '';
       if (
-        err.code.toLowerCase().includes(term) ||
-        err.name.toLowerCase().includes(term) ||
-        err.description.toLowerCase().includes(term) ||
-        err.probableCause.toLowerCase().includes(term)
+        code.toLowerCase().includes(term) ||
+        name.toLowerCase().includes(term) ||
+        desc.toLowerCase().includes(term) ||
+        prob.toLowerCase().includes(term)
       ) {
         searchMatches.push({
           id: `err-${err.id}`,
           category: 'errorCode',
-          title: `Código de Erro ${err.code}`,
-          subtitle: `${err.name} • Causa provável: ${err.probableCause}`,
+          title: `Código de Erro ${code}`,
+          subtitle: `${name} • Causa provável: ${prob}`,
           badge: 'Código de Erro',
           originalData: err
         });
@@ -197,17 +217,21 @@ export default function UniversalSearchModal({
     });
 
     // 6. Search Technical Defects library
-    INITIAL_DEFECTS.forEach((def) => {
+    (INITIAL_DEFECTS || []).forEach((def) => {
+      if (!def) return;
+      const name = def.name || '';
+      const desc = def.description || '';
+      const prob = def.probableCause || '';
       if (
-        def.name.toLowerCase().includes(term) ||
-        def.description.toLowerCase().includes(term) ||
-        def.probableCause.toLowerCase().includes(term)
+        name.toLowerCase().includes(term) ||
+        desc.toLowerCase().includes(term) ||
+        prob.toLowerCase().includes(term)
       ) {
         searchMatches.push({
           id: `def-${def.id}`,
           category: 'defect',
-          title: def.name,
-          subtitle: `Defeito • Causa provável: ${def.probableCause}`,
+          title: name,
+          subtitle: `Defeito • Causa provável: ${prob}`,
           badge: 'Defeito Comum',
           originalData: def
         });
@@ -215,16 +239,19 @@ export default function UniversalSearchModal({
     });
 
     // 7. Search Technical Symptoms library
-    INITIAL_SYMPTOMS.forEach((sym) => {
+    (INITIAL_SYMPTOMS || []).forEach((sym) => {
+      if (!sym) return;
+      const name = sym.name || '';
+      const desc = sym.description || '';
       if (
-        sym.name.toLowerCase().includes(term) ||
-        sym.description.toLowerCase().includes(term)
+        name.toLowerCase().includes(term) ||
+        desc.toLowerCase().includes(term)
       ) {
         searchMatches.push({
           id: `sym-${sym.id}`,
           category: 'symptom',
-          title: sym.name,
-          subtitle: `Sintoma • Descrição: ${sym.description}`,
+          title: name,
+          subtitle: `Sintoma • Descrição: ${desc}`,
           badge: 'Sintoma',
           originalData: sym
         });

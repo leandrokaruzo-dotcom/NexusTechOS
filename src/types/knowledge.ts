@@ -85,9 +85,13 @@ export interface KnowledgeDocument {
   fileName: string;
   fileSizeMb: number;
   fileDataUrl?: string;
+  urlStorage?: string;
+  urlDocumento?: string;
   extractedText: string;
   searchTokens: string[];
   uploadedAt: string;
+  status?: 'Processando' | 'Disponível' | 'Falha' | 'Atualizando';
+  originalFileAvailable?: boolean;
   metadata: KnowledgeDocumentMetadata;
   structuredContent?: StructuredKnowledgeContent;
 }

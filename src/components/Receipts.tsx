@@ -4,14 +4,17 @@ import RealTimeTechAssistant from './RealTimeTechAssistant';
 import { 
   formatCurrency, formatDateBR, getPaymentMethodName, getStatusName, 
   generateReceiptPDF, sendMessageAPI, parseTemplate, normalizePhoneForWhatsApp,
-  getParsedMessage, getFallbackAddress
+  getParsedMessage, getFallbackAddress, calculateInstallmentPlan,
+  validatePaymentAgainstBalance, isPaymentClosed
 } from '../utils';
+import { normalizeReceipt } from '../utils/serviceOrderNormalizer';
 import { getPrepopulatedTechnicalDatabase } from '../data/technicalDatabase';
 import { 
   FileText, Plus, Search, Filter, Download, Send, CheckCircle, 
   AlertCircle, ChevronDown, Trash2, Edit2, Check, Clock, AlertTriangle,
   Receipt as ReceiptIcon, MapPin, Navigation, Package, Shield, Wrench,
-  ClipboardList, Map, Bell, Save, ChevronUp, Undo2, Tag, X, Zap
+  ClipboardList, Map, Bell, Save, ChevronUp, Undo2, Tag, X, Zap,
+  Lock, MoreHorizontal
 } from 'lucide-react';
 import NavigationModal from './NavigationModal';
 import { collection, doc } from 'firebase/firestore';
@@ -105,10 +108,12 @@ export default function Receipts({
     }
   }, [pendingTechnicalDiagnosis]);
 
+  const tenantId = activeCompanyId || 'comp-1';
+
   useEffect(() => {
     // 1. Load initial suggestions from LocalStorage (fast offline fallback)
     try {
-      const local = localStorage.getItem('auto_suggestions');
+      const local = localStorage.getItem(`auto_suggestions_${tenantId}`);
       if (local) {
         setSuggestions(JSON.parse(local));
       }
@@ -116,21 +121,21 @@ export default function Receipts({
       console.warn('Erro ao ler sugestões do localStorage:', err);
     }
 
-    // 2. Real-time sync with Firestore
-    const unsub = onSnapshot(collection(db, "auto_suggestions"), (snapshot) => {
+    // 2. Real-time sync with Firestore (isolated per tenant)
+    const unsub = onSnapshot(collection(db, "tenants", tenantId, "auto_suggestions"), (snapshot) => {
       const list: AutoSuggestion[] = [];
       snapshot.forEach((docSnap) => {
         list.push({ id: docSnap.id, ...docSnap.data() } as AutoSuggestion);
       });
       setSuggestions(list);
-      // Keep localStorage in sync
-      localStorage.setItem('auto_suggestions', JSON.stringify(list));
+      // Keep localStorage in sync per tenant
+      localStorage.setItem(`auto_suggestions_${tenantId}`, JSON.stringify(list));
     }, (err) => {
       console.error("Erro ao escutar auto_suggestions no firestore:", err);
     });
 
     return () => unsub();
-  }, [db]);
+  }, [db, tenantId]);
 
   const getSuggestionsForField = (fieldKey: 'equipment' | 'defect' | 'diagnosis' | 'warranty' | 'description' | 'observations') => {
     const custom = suggestions.filter(s => s.field === fieldKey);
@@ -164,7 +169,7 @@ export default function Receipts({
 
     const id = `sug-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     try {
-      await setDoc(doc(db, "auto_suggestions", id), {
+      await setDoc(doc(db, "tenants", tenantId, "auto_suggestions", id), {
         field,
         text: text.trim(),
         createdAt: new Date().toISOString()
@@ -173,10 +178,10 @@ export default function Receipts({
     } catch (err: any) {
       console.error("Erro ao salvar sugestão no firestore:", err);
       // Fallback: save to localStorage if offline
-      const local = localStorage.getItem('auto_suggestions');
+      const local = localStorage.getItem(`auto_suggestions_${tenantId}`);
       const list = local ? JSON.parse(local) : [];
       list.push({ id, field, text: text.trim() });
-      localStorage.setItem('auto_suggestions', JSON.stringify(list));
+      localStorage.setItem(`auto_suggestions_${tenantId}`, JSON.stringify(list));
       // Trigger local state update
       setSuggestions(prev => [...prev, { id, field, text: text.trim() }]);
       onShowNotification('Sugestão gravada localmente (modo offline)!', 'success');
@@ -186,10 +191,10 @@ export default function Receipts({
   const handleDeleteSuggestion = async (id: string, text: string) => {
     if (id.startsWith('default-')) {
       // If it's a default, store its text in a list of ignored default suggestions in localStorage
-      const localIgnored = localStorage.getItem('ignored_suggestions');
+      const localIgnored = localStorage.getItem(`ignored_suggestions_${tenantId}`);
       const ignoredList = localIgnored ? JSON.parse(localIgnored) : [];
       ignoredList.push(text.toLowerCase().trim());
-      localStorage.setItem('ignored_suggestions', JSON.stringify(ignoredList));
+      localStorage.setItem(`ignored_suggestions_${tenantId}`, JSON.stringify(ignoredList));
       // Trigger update
       setSuggestions(prev => [...prev]); // Force component rerender to update list
       onShowNotification('Sugestão padrão ocultada!', 'success');
@@ -197,16 +202,16 @@ export default function Receipts({
     }
 
     try {
-      await deleteDoc(doc(db, "auto_suggestions", id));
+      await deleteDoc(doc(db, "tenants", tenantId, "auto_suggestions", id));
       onShowNotification('Sugestão removida com sucesso!', 'success');
     } catch (err: any) {
       console.error("Erro ao deletar sugestão do firestore:", err);
       // Fallback local deletion
-      const local = localStorage.getItem('auto_suggestions');
+      const local = localStorage.getItem(`auto_suggestions_${tenantId}`);
       if (local) {
         let list = JSON.parse(local);
         list = list.filter((item: any) => item.id !== id);
-        localStorage.setItem('auto_suggestions', JSON.stringify(list));
+        localStorage.setItem(`auto_suggestions_${tenantId}`, JSON.stringify(list));
       }
       setSuggestions(prev => prev.filter(item => item.id !== id));
       onShowNotification('Sugestão removida!', 'success');
@@ -217,6 +222,18 @@ export default function Receipts({
   const [searchTerm, setSearchTerm] = useState('');
   const [sendingId, setSendingId] = useState<string | null>(null);
   const [receiptToDelete, setReceiptToDelete] = useState<string | null>(null);
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('.action-menu-container')) {
+        setOpenActionMenuId(null);
+      }
+    };
+    window.addEventListener('click', handleGlobalClick);
+    return () => window.removeEventListener('click', handleGlobalClick);
+  }, []);
 
   // Fiado / Partial Payments Modal State
   const [selectedReceiptForPartials, setSelectedReceiptForPartials] = useState<Receipt | null>(null);
@@ -277,6 +294,11 @@ export default function Receipts({
   const [equipmentCondition, setEquipmentCondition] = useState('Excelente');
   const [warrantyEndDate, setWarrantyEndDate] = useState('');
   const [installments, setInstallments] = useState<number>(1);
+  const [downPayment, setDownPayment] = useState('');
+  const [nextDueDate, setNextDueDate] = useState('');
+  const [purchasePrice, setPurchasePrice] = useState('');
+  const [repairCost, setRepairCost] = useState('');
+  const [additionalCosts, setAdditionalCosts] = useState('');
 
   // Technical metrics state (Fase 15)
   const [timeline, setTimeline] = useState<TimelineEvent[]>([]);
@@ -375,56 +397,57 @@ export default function Receipts({
   // React to external edit request
   useEffect(() => {
     if (editingReceiptData) {
-      setClientId(editingReceiptData.clientId);
-      const foundClient = clients.find(c => c.id === editingReceiptData.clientId);
-      setClientSearch(foundClient ? foundClient.name : '');
-      setEmployeeId(editingReceiptData.employeeId || '');
-      setAmount(editingReceiptData.amount.toString());
-      setOriginalAmount((editingReceiptData.originalAmount || editingReceiptData.amount).toString());
-      setDiscount((editingReceiptData.discount || 0).toString());
-      setDate(editingReceiptData.date);
-      setPaymentMethod(editingReceiptData.paymentMethod);
-      setStatus(editingReceiptData.status);
-      setDescription(editingReceiptData.description);
-      setDueDate(editingReceiptData.dueDate || '');
-      setObservations(editingReceiptData.observations || '');
-      setFromBudgetNumber(editingReceiptData.fromBudgetNumber || '');
+      const norm = normalizeReceipt(editingReceiptData, activeCompanyId);
+      setClientId(norm.clientId);
+      const foundClient = clients.find(c => c.id === norm.clientId);
+      setClientSearch(foundClient ? foundClient.name : (norm.clientName || ''));
+      setEmployeeId(norm.employeeId || '');
+      setAmount((norm.amount ?? 0).toString());
+      setOriginalAmount(((norm.originalAmount ?? norm.amount) ?? 0).toString());
+      setDiscount((norm.discount || 0).toString());
+      setDate(norm.date);
+      setPaymentMethod(norm.paymentMethod);
+      setStatus(norm.status);
+      setDescription(norm.description);
+      setDueDate(norm.dueDate || '');
+      setObservations(norm.observations || '');
+      setFromBudgetNumber(norm.fromBudgetNumber || '');
       
       // Load technical budget and used sale fields
-      const currentDocType = editingReceiptData.type || 'receipt';
+      const currentDocType = norm.type || 'receipt';
       setDocType(currentDocType);
       
-      let rNum = editingReceiptData.receiptNumber;
+      let rNum = norm.receiptNumber;
       if (!rNum) {
         rNum = calculateNextNumber(currentDocType);
       }
       setReceiptNumber(rNum);
 
-      setBudgetStatus(editingReceiptData.budgetStatus || 'pending_approval');
-      setEquipment(editingReceiptData.equipment || '');
-      setDefect(editingReceiptData.defect || '');
-      setDiagnosis(editingReceiptData.diagnosis || '');
-      setWarranty(editingReceiptData.warranty || '');
-      setBudgetItems(editingReceiptData.budgetItems || []);
-      setDeliveryDate(editingReceiptData.deliveryDate || '');
-      setDeliveryTime(editingReceiptData.deliveryTime || '');
-      setDeliveryNotificationEnabled(editingReceiptData.deliveryNotificationEnabled || false);
+      setBudgetStatus(norm.budgetStatus || 'pending_approval');
+      setEquipment(norm.equipment || '');
+      setDefect(norm.defect || '');
+      setDiagnosis(norm.diagnosis || '');
+      setWarranty(norm.warranty || '');
+      setBudgetItems(norm.budgetItems || []);
+      setDeliveryDate(norm.deliveryDate || '');
+      setDeliveryTime(norm.deliveryTime || '');
+      setDeliveryNotificationEnabled(norm.deliveryNotificationEnabled || false);
 
       // Load used sales specific fields
-      setSerialNumber(editingReceiptData.serialNumber || '');
-      setEquipmentCondition(editingReceiptData.equipmentCondition || 'Excelente');
-      setWarrantyEndDate(editingReceiptData.warrantyEndDate || '');
-      setInstallments(editingReceiptData.installments || 1);
+      setSerialNumber(norm.serialNumber || '');
+      setEquipmentCondition(norm.equipmentCondition || 'Excelente');
+      setWarrantyEndDate(norm.warrantyEndDate || '');
+      setInstallments(norm.installments || 1);
 
       // Load technical metrics (Fase 15)
-      setTimeline(editingReceiptData.timeline || []);
-      setMeasurements(editingReceiptData.measurements || []);
-      setPhotos(editingReceiptData.photos || []);
-      setDiagnosticSession(editingReceiptData.diagnosticSession);
+      setTimeline(norm.timeline || []);
+      setMeasurements(norm.measurements || []);
+      setPhotos(norm.photos || []);
+      setDiagnosticSession(norm.diagnosticSession);
 
       setIsFormOpen(true);
     }
-  }, [editingReceiptData]);
+  }, [editingReceiptData, activeCompanyId]);
 
   const handleOpenCreate = () => {
     if (clients.length === 0) {
@@ -534,6 +557,18 @@ export default function Receipts({
       return;
     }
 
+    const numericDown = downPayment ? parseFloat(downPayment) : 0;
+    if (numericDown < 0) {
+      onShowNotification('O valor de entrada não pode ser negativo.', 'error');
+      return;
+    }
+    if (numericDown > numericAmount) {
+      onShowNotification('O valor da entrada não pode ser maior que o valor total.', 'error');
+      return;
+    }
+
+    const plan = calculateInstallmentPlan(numericAmount, numericDown, installments || 1);
+
     const finalReceiptNumber = editingReceiptData ? editingReceiptData.receiptNumber : calculateNextNumber(docType);
 
     const selectedEmployee = employees.find(emp => emp.id === employeeId);
@@ -546,7 +581,7 @@ export default function Receipts({
       amount: numericAmount,
       date,
       paymentMethod,
-      status: docType === 'budget' ? 'pending' : status,
+      status: docType === 'budget' ? 'pending' : (plan.financedBalance <= 0.009 ? 'paid' : status),
       description,
       receiptNumber: finalReceiptNumber,
       dueDate: dueDate || undefined,
@@ -578,12 +613,17 @@ export default function Receipts({
       originalAmount: docType === 'receipt' ? (!isNaN(parseFloat(originalAmount)) ? parseFloat(originalAmount) : numericAmount) : undefined,
       discount: docType === 'receipt' ? (!isNaN(parseFloat(discount)) ? parseFloat(discount) : 0) : undefined,
 
-      // Used equipment specs
+      // Used equipment specs & financial control
       serialNumber: docType === 'used_sale' ? (serialNumber || undefined) : undefined,
       equipmentCondition: docType === 'used_sale' ? (equipmentCondition || undefined) : undefined,
       warrantyEndDate: docType === 'used_sale' ? (warrantyEndDate || undefined) : undefined,
       installments: docType === 'used_sale' ? (installments || 1) : undefined,
-      installmentAmount: (docType === 'used_sale' && installments > 1) ? (numericAmount / installments) : undefined,
+      installmentAmount: (docType === 'used_sale' && installments > 1 && plan.financedBalance > 0) ? plan.installmentAmount : undefined,
+      downPayment: numericDown > 0 ? numericDown : undefined,
+      nextDueDate: nextDueDate || undefined,
+      purchasePrice: purchasePrice ? parseFloat(purchasePrice) : undefined,
+      repairCost: repairCost ? parseFloat(repairCost) : undefined,
+      additionalCosts: additionalCosts ? parseFloat(additionalCosts) : undefined,
 
       // Technical metrics (Fase 15)
       timeline: docType === 'budget' ? timeline : undefined,
@@ -646,7 +686,7 @@ export default function Receipts({
       : receipt.type === 'used_sale' 
       ? 'venda_usado' 
       : 'recibo';
-    doc.save(`${fileName}_${receipt.receiptNumber.replace('#', '')}.pdf`);
+    doc.save(`${fileName}_${(receipt.receiptNumber || '').replace('#', '')}.pdf`);
     
     const docName = receipt.type === 'budget' 
       ? 'Ordem de Serviço (OS)' 
@@ -689,7 +729,7 @@ export default function Receipts({
             : receipt.type === 'used_sale' 
             ? 'venda_usado' 
             : 'recibo';
-          doc.save(`${fileName}_${receipt.receiptNumber.replace('#', '')}.pdf`);
+          doc.save(`${fileName}_${(receipt.receiptNumber || '').replace('#', '')}.pdf`);
           
           onShowNotification('PDF baixado automaticamente! WhatsApp aberto na nova aba para você anexar o PDF.', 'success');
 
@@ -981,12 +1021,13 @@ export default function Receipts({
     }
     
     const client = clients.find(c => c.id === r.clientId);
-    const clientName = client ? client.name.toLowerCase() : (r.clientName ? r.clientName.toLowerCase() : '');
+    const clientName = client ? (client.name || '').toLowerCase() : (r.clientName ? r.clientName.toLowerCase() : '');
+    const st = (searchTerm || '').toLowerCase();
     const matchesSearch = 
-      clientName.includes(searchTerm.toLowerCase()) || 
-      r.receiptNumber.toLowerCase().includes(searchTerm.toLowerCase()) || 
-      r.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (r.equipment && r.equipment.toLowerCase().includes(searchTerm.toLowerCase()));
+      clientName.includes(st) || 
+      (r.receiptNumber || '').toLowerCase().includes(st) || 
+      (r.description || '').toLowerCase().includes(st) ||
+      (r.equipment || '').toLowerCase().includes(st);
     
     if (!matchesSearch) return false;
     
@@ -2551,148 +2592,186 @@ export default function Receipts({
                             {formatCurrency(rec.amount)}
                           </td>
                           <td className="py-2.5 px-4">
-                            <div className="flex flex-col gap-1.5 items-center justify-center">
-                              {/* Primary Actions Row */}
-                              <div className="flex items-center justify-center space-x-1">
-                                {isBudgetDoc && rec.budgetStatus !== 'concluded' && (
-                                  <>
-                                    {rec.inQueue ? (
-                                      <div className="flex items-center gap-0.5">
-                                        {budgetSubTab === 'queue' && (
+                            <div className="flex items-center justify-end space-x-1 relative action-menu-container">
+                              {/* Primary Quick Actions */}
+                              <button
+                                type="button"
+                                onClick={() => handleSendWhatsApp(rec)}
+                                disabled={sendingId === rec.id}
+                                className="p-1.5 hover:bg-emerald-50 text-gray-500 hover:text-emerald-600 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                                title="Enviar para WhatsApp"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                              </button>
+                              
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadPDF(rec)}
+                                className="p-1.5 hover:bg-blue-50 text-gray-500 hover:text-blue-600 rounded-lg transition-colors cursor-pointer"
+                                title={isBudgetDoc ? "Baixar OS em PDF" : "Baixar Recibo em PDF"}
+                              >
+                                <Download className="w-3.5 h-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => onSetEditingReceipt(rec)}
+                                className="p-1.5 hover:bg-indigo-50 text-gray-500 hover:text-indigo-600 rounded-lg transition-colors cursor-pointer"
+                                title={isBudgetDoc ? "Editar OS" : "Editar Recibo"}
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+
+                              {/* More Secondary Actions Trigger */}
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenActionMenuId(openActionMenuId === rec.id ? null : rec.id);
+                                  }}
+                                  className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                    openActionMenuId === rec.id 
+                                      ? 'bg-gray-100 text-gray-800' 
+                                      : 'hover:bg-gray-100 text-gray-400 hover:text-gray-700'
+                                  }`}
+                                  title="Mais Ações"
+                                >
+                                  <MoreHorizontal className="w-3.5 h-3.5" />
+                                </button>
+
+                                {/* Dropdown Menu for Secondary Actions */}
+                                {openActionMenuId === rec.id && (
+                                  <div 
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-xl shadow-xl z-40 py-1 text-left animate-in fade-in zoom-in-95 duration-100"
+                                  >
+                                    {isBudgetDoc && onConvertBudgetToReceipt && rec.budgetStatus !== 'rejected' && !associatedReceipt && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          onConvertBudgetToReceipt(rec);
+                                        }}
+                                        className="w-full px-3 py-2 text-xs text-left text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 font-medium cursor-pointer"
+                                      >
+                                        <ReceiptIcon className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                        <span>Faturar / Gerar Recibo</span>
+                                      </button>
+                                    )}
+
+                                    {isBudgetDoc && rec.budgetStatus !== 'concluded' && (
+                                      <>
+                                        {rec.inQueue ? (
                                           <>
+                                            {budgetSubTab === 'queue' && (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    handleMoveQueueItem(rec, 'up');
+                                                  }}
+                                                  className="w-full px-3 py-1.5 text-xs text-left text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer"
+                                                >
+                                                  <ChevronUp className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                                  <span>Subir na Fila</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    handleMoveQueueItem(rec, 'down');
+                                                  }}
+                                                  className="w-full px-3 py-1.5 text-xs text-left text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer"
+                                                >
+                                                  <ChevronDown className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                                  <span>Descer na Fila</span>
+                                                </button>
+                                              </>
+                                            )}
                                             <button
                                               type="button"
-                                              onClick={() => handleMoveQueueItem(rec, 'up')}
-                                              className="p-1 hover:bg-indigo-50 text-indigo-600 rounded cursor-pointer"
-                                              title="Subir Posição na Fila"
+                                              onClick={() => {
+                                                setOpenActionMenuId(null);
+                                                handleRemoveFromQueue(rec);
+                                              }}
+                                              className="w-full px-3 py-2 text-xs text-left text-rose-700 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
                                             >
-                                              <ChevronUp className="w-3.5 h-3.5" />
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() => handleMoveQueueItem(rec, 'down')}
-                                              className="p-1 hover:bg-indigo-50 text-indigo-600 rounded cursor-pointer"
-                                              title="Descer Posição na Fila"
-                                            >
-                                              <ChevronDown className="w-3.5 h-3.5" />
+                                              <Undo2 className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                                              <span>Tirar da Fila</span>
                                             </button>
                                           </>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenActionMenuId(null);
+                                              handleAddToQueue(rec);
+                                            }}
+                                            className="w-full px-3 py-2 text-xs text-left text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 cursor-pointer"
+                                          >
+                                            <Plus className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                                            <span>Adicionar à Fila</span>
+                                          </button>
                                         )}
-                                        <button
-                                          type="button"
-                                          onClick={() => handleConcludeBudget(rec)}
-                                          className="p-1 hover:bg-emerald-50 text-emerald-600 hover:text-emerald-800 rounded flex items-center cursor-pointer"
-                                          title="Concluir Visita / OS"
-                                        >
-                                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveFromQueue(rec)}
-                                          className="p-1 hover:bg-rose-50 text-rose-600 hover:text-rose-800 rounded text-[10px] font-extrabold cursor-pointer flex items-center gap-0.5 border border-rose-100 bg-rose-50/20 px-1.5 py-0.5 shadow-xs"
-                                          title="Tirar da Fila e Retornar para OS Ativas"
-                                        >
-                                          <Undo2 className="w-3 h-3 text-rose-500 shrink-0" />
-                                          <span>Tirar da Fila</span>
-                                        </button>
-                                      </div>
-                                    ) : (
-                                      <div className="flex items-center gap-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => handleAddToQueue(rec)}
-                                          className="text-[10px] bg-indigo-50 border border-indigo-200 text-indigo-700 px-2 py-0.5 rounded font-extrabold hover:bg-indigo-100 flex items-center gap-1 active:scale-95 transition-all cursor-pointer"
-                                          title="Adicionar à Fila de Preferência"
-                                        >
-                                          <Plus className="w-2.5 h-2.5" /> Fila
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleConcludeBudget(rec)}
-                                          className="p-1 hover:bg-emerald-50 text-emerald-600 hover:text-emerald-800 rounded flex items-center cursor-pointer"
-                                          title="Concluir OS"
-                                        >
-                                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                                        </button>
-                                      </div>
-                                    )}
-                                  </>
-                                )}
-                                
-                                {isBudgetDoc && onConvertBudgetToReceipt && rec.budgetStatus !== 'rejected' && !associatedReceipt && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onConvertBudgetToReceipt(rec)}
-                                    className="p-1 hover:bg-emerald-50 text-emerald-600 hover:text-emerald-800 rounded transition-colors cursor-pointer"
-                                    title="Faturar / Gerar Recibo (Dar Baixa)"
-                                  >
-                                    <ReceiptIcon className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
 
-                                {isBudgetDoc && rec.budgetStatus === 'concluded' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleReturnToActiveBudget(rec)}
-                                    className="p-1 hover:bg-amber-50 text-amber-600 hover:text-amber-800 rounded transition-all cursor-pointer flex items-center gap-1 text-[10px] font-extrabold border border-amber-150 bg-amber-50/30 px-1.5 py-0.5 shadow-xs"
-                                    title="Reabrir / Retornar para OS Ativa"
-                                  >
-                                    <Undo2 className="w-3 h-3 text-amber-500 shrink-0" />
-                                    <span>Retornar p/ OS</span>
-                                  </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setOpenActionMenuId(null);
+                                            handleConcludeBudget(rec);
+                                          }}
+                                          className="w-full px-3 py-2 text-xs text-left text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 font-medium cursor-pointer"
+                                        >
+                                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                          <span>Concluir OS</span>
+                                        </button>
+                                      </>
+                                    )}
+
+                                    {isBudgetDoc && rec.budgetStatus === 'concluded' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          handleReturnToActiveBudget(rec);
+                                        }}
+                                        className="w-full px-3 py-2 text-xs text-left text-amber-700 hover:bg-amber-50 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Undo2 className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                        <span>Reabrir / Retornar OS</span>
+                                      </button>
+                                    )}
+
+                                    {isBudgetDoc && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          localStorage.setItem('multirecibo_pending_label_os', rec.receiptNumber);
+                                          onNavigate('label_generator');
+                                        }}
+                                        className="w-full px-3 py-2 text-xs text-left text-gray-700 hover:bg-gray-50 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Tag className="w-3.5 h-3.5 text-gray-500 shrink-0" />
+                                        <span>Gerar Etiqueta</span>
+                                      </button>
+                                    )}
+
+                                    <div className="border-t border-gray-100 my-1" />
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        handleDelete(rec.id);
+                                      }}
+                                      className="w-full px-3 py-2 text-xs text-left text-red-600 hover:bg-red-50 flex items-center gap-2 font-medium cursor-pointer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5 text-red-500 shrink-0" />
+                                      <span>{isBudgetDoc ? "Remover OS" : "Remover Recibo"}</span>
+                                    </button>
+                                  </div>
                                 )}
-                              </div>
-                              
-                              {/* Standard Document Actions Row */}
-                              <div className="flex items-center justify-center space-x-0.5 border-t border-gray-50 pt-1 w-full">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDownloadPDF(rec)}
-                                  className="p-1 hover:bg-gray-50 text-gray-400 hover:text-blue-600 rounded transition-colors cursor-pointer"
-                                  title={isBudgetDoc ? "Baixar OS em PDF" : "Baixar Recibo em PDF"}
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleSendWhatsApp(rec)}
-                                  disabled={sendingId === rec.id}
-                                  className="p-1 hover:bg-gray-50 text-gray-400 hover:text-blue-600 rounded transition-colors cursor-pointer disabled:opacity-50"
-                                  title="Enviar para WhatsApp"
-                                >
-                                  <Send className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    onSetEditingReceipt(rec);
-                                  }}
-                                  className="p-1 hover:bg-gray-50 text-gray-400 hover:text-indigo-600 rounded transition-colors cursor-pointer"
-                                  title={isBudgetDoc ? "Editar OS" : "Editar Recibo"}
-                                >
-                                  <Edit2 className="w-3.5 h-3.5" />
-                                </button>
-                                {isBudgetDoc && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      localStorage.setItem('multirecibo_pending_label_os', rec.receiptNumber);
-                                      onNavigate('label_generator');
-                                    }}
-                                    className="p-1 hover:bg-gray-50 text-gray-400 hover:text-emerald-600 rounded transition-colors cursor-pointer"
-                                    title="Gerar Etiqueta"
-                                  >
-                                    <Tag className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleDelete(rec.id)}
-                                  className="p-1 hover:bg-gray-50 text-gray-400 hover:text-red-600 rounded transition-colors cursor-pointer"
-                                  title={isBudgetDoc ? "Remover OS" : "Remover Recibo"}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
                               </div>
                             </div>
                           </td>
@@ -3287,6 +3366,16 @@ export default function Receipts({
                       return;
                     }
                     const partials = selectedReceiptForPartials.partialPayments || [];
+                    const totalAlreadyPaid = partials.length > 0
+                      ? partials.reduce((sum, p) => sum + (p.amount || 0), 0)
+                      : (selectedReceiptForPartials.status === 'paid' ? selectedReceiptForPartials.amount : (selectedReceiptForPartials.downPayment || 0));
+
+                    const validation = validatePaymentAgainstBalance(val, selectedReceiptForPartials.amount, totalAlreadyPaid);
+                    if (!validation.isValid) {
+                      onShowNotification(validation.errorMessage || 'Valor inválido.', 'error');
+                      return;
+                    }
+
                     const newPayment = {
                       id: 'pp-' + Date.now(),
                       amount: val,
@@ -3296,7 +3385,7 @@ export default function Receipts({
                     };
                     const updatedPartials = [...partials, newPayment];
                     const totalPaid = updatedPartials.reduce((sum, p) => sum + p.amount, 0);
-                    const isFullyPaid = totalPaid >= selectedReceiptForPartials.amount;
+                    const isFullyPaid = (selectedReceiptForPartials.amount - totalPaid) <= 0.009;
                     const updatedReceipt: Receipt = {
                       ...selectedReceiptForPartials,
                       partialPayments: updatedPartials,
@@ -3327,41 +3416,57 @@ export default function Receipts({
                   </div>
                 ) : (
                   <div className="space-y-2 max-h-[25vh] overflow-y-auto pr-1">
-                    {selectedReceiptForPartials.partialPayments.map((p, idx) => (
-                      <div key={p.id || idx} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-zinc-950/40 rounded-xl border border-slate-100 dark:border-zinc-800">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-black text-emerald-600">{formatCurrency(p.amount)}</span>
-                            <span className="text-[9px] bg-slate-200/60 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-gray-500 font-semibold uppercase">
-                              {getPaymentMethodName(p.paymentMethod)}
-                            </span>
+                    {selectedReceiptForPartials.partialPayments.map((p, idx) => {
+                      const isClosed = isPaymentClosed(p);
+                      return (
+                        <div key={p.id || idx} className="flex items-center justify-between p-3 bg-slate-50 dark:bg-zinc-950/40 rounded-xl border border-slate-100 dark:border-zinc-800">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-black text-emerald-600">{formatCurrency(p.amount)}</span>
+                              <span className="text-[9px] bg-slate-200/60 dark:bg-zinc-800 px-1.5 py-0.5 rounded text-gray-500 font-semibold uppercase">
+                                {getPaymentMethodName(p.paymentMethod)}
+                              </span>
+                              {isClosed && (
+                                <span className="inline-flex items-center gap-0.5 text-[8px] bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold px-1.5 py-0.5 rounded">
+                                  <Lock className="w-2.5 h-2.5" /> Fechamento
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[9px] text-gray-400 font-medium mt-0.5">
+                              Data: {formatDateBR(p.date)} {p.notes && `• Obs: ${p.notes}`}
+                            </div>
                           </div>
-                          <div className="text-[9px] text-gray-400 font-medium mt-0.5">
-                            Data: {formatDateBR(p.date)} {p.notes && `• Obs: ${p.notes}`}
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isPaymentClosed(p)) {
+                                onShowNotification('Este recebimento já faz parte de um fechamento de caixa e não pode ser excluído.', 'error');
+                                return;
+                              }
+                              const updatedPartials = (selectedReceiptForPartials.partialPayments || []).filter(item => item.id !== p.id);
+                              const totalPaid = updatedPartials.reduce((sum, item) => sum + item.amount, 0);
+                              const isFullyPaid = (selectedReceiptForPartials.amount - totalPaid) <= 0.009;
+                              const updatedReceipt: Receipt = {
+                                ...selectedReceiptForPartials,
+                                partialPayments: updatedPartials,
+                                status: isFullyPaid ? 'paid' : 'pending'
+                              };
+                              onUpdateReceipt(updatedReceipt);
+                              setSelectedReceiptForPartials(updatedReceipt);
+                              onShowNotification('Pagamento parcial removido!', 'success');
+                            }}
+                            className={`p-1 rounded-lg cursor-pointer transition-colors ${
+                              isClosed
+                                ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                                : 'hover:bg-rose-50 text-rose-500 hover:text-rose-700'
+                            }`}
+                            title={isClosed ? "Recebimento protegido por fechamento de caixa" : "Remover Pagamento"}
+                          >
+                            {isClosed ? <Lock className="w-3.5 h-3.5 text-amber-500" /> : <Trash2 className="w-3.5 h-3.5" />}
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updatedPartials = (selectedReceiptForPartials.partialPayments || []).filter(item => item.id !== p.id);
-                            const totalPaid = updatedPartials.reduce((sum, item) => sum + item.amount, 0);
-                            const isFullyPaid = totalPaid >= selectedReceiptForPartials.amount;
-                            const updatedReceipt: Receipt = {
-                              ...selectedReceiptForPartials,
-                              partialPayments: updatedPartials,
-                              status: isFullyPaid ? 'paid' : 'pending'
-                            };
-                            onUpdateReceipt(updatedReceipt);
-                            setSelectedReceiptForPartials(updatedReceipt);
-                            onShowNotification('Pagamento parcial removido!', 'success');
-                          }}
-                          className="p-1 hover:bg-rose-50 text-rose-500 hover:text-rose-700 rounded-lg cursor-pointer transition-colors"
-                          title="Remover Pagamento"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

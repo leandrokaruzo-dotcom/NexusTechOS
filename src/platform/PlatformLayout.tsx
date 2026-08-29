@@ -1,5 +1,6 @@
 import React from 'react';
 import PlatformSidebar from './PlatformSidebar';
+import { useApp } from '../contexts/AppContext';
 
 interface PlatformLayoutProps {
   children: React.ReactNode;
@@ -12,16 +13,13 @@ interface PlatformLayoutProps {
 
 export default function PlatformLayout({
   children,
-  headerTitle = 'Platform Core Control Center',
-  headerSubTitle = 'NexusTech OS • Gestão Global de Plataforma SaaS',
-  onSearchClick,
-  darkMode,
-  onToggleDarkMode
 }: PlatformLayoutProps) {
+  const { darkMode } = useApp();
+
   return (
-    <div className={`min-h-screen font-sans flex flex-col md:flex-row antialiased transition-colors duration-200 ${darkMode ? 'dark bg-[#09090b] text-[#fafafa]' : 'bg-slate-900 text-slate-100'}`}>
+    <div className={`min-h-screen font-sans flex flex-col md:flex-row antialiased transition-colors duration-200 ${darkMode ? 'dark bg-[#09090b] text-[#fafafa]' : 'bg-slate-100 text-slate-900'}`}>
       <PlatformSidebar />
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen relative overflow-hidden bg-[#0d0e12]">
+      <div className={`flex-1 flex flex-col min-w-0 min-h-screen relative overflow-hidden transition-colors duration-200 ${darkMode ? 'bg-[#0d0e12]' : 'bg-slate-50'}`}>
         {children}
       </div>
     </div>

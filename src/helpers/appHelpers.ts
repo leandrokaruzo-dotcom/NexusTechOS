@@ -1,4 +1,75 @@
 import { Company, Client, Receipt, Employee, SendingLog, SparePart, Transaction, TechnicalVisit, PaymentMethod, ReceiptStatus } from '../types';
+import { DEFAULT_LOGO_BASE64 } from '../utils/constants';
+import { normalizeReceipts } from '../utils/serviceOrderNormalizer';
+
+export function generateCompanyInitialsLogoSvg(name: string): string {
+  const cleanName = (name || 'Empresa').trim();
+  const words = cleanName.split(/\s+/).filter(w => w.length > 0 && !['de', 'da', 'do', 'e', 'ltda', 'me', 'epp', 'sa', 's/a'].includes(w.toLowerCase()));
+  let initials = words[0] ? words[0][0].toUpperCase() : 'E';
+  if (words.length > 1 && words[1]) {
+    initials += words[1][0].toUpperCase();
+  } else if (words[0] && words[0].length > 1) {
+    initials += words[0][1].toUpperCase();
+  }
+  initials = initials.substring(0, 2);
+
+  let hash = 0;
+  for (let i = 0; i < cleanName.length; i++) {
+    hash = cleanName.charCodeAt(i) + ((hash << 5) - hash);
+  }
+  const uHash = Math.abs(hash);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+    <defs>
+      <linearGradient id="bg_${uHash}" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#3b4858" />
+        <stop offset="50%" stop-color="#2a3442" />
+        <stop offset="100%" stop-color="#1b222c" />
+      </linearGradient>
+      <linearGradient id="accent_${uHash}" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#38bdf8" />
+        <stop offset="50%" stop-color="#22d3ee" />
+        <stop offset="100%" stop-color="#34d399" />
+      </linearGradient>
+      <radialGradient id="glow_${uHash}" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.3" />
+        <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+      </radialGradient>
+      <filter id="shadow_${uHash}" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="3" stdDeviation="2" flood-color="#000000" flood-opacity="0.4" />
+      </filter>
+    </defs>
+    <rect x="3" y="3" width="114" height="114" rx="30" fill="url(#bg_${uHash})" stroke="#4c5d73" stroke-width="1.8"/>
+    <circle cx="60" cy="60" r="48" fill="url(#glow_${uHash})"/>
+    <rect x="5" y="5" width="110" height="110" rx="28" fill="none" stroke="white" stroke-opacity="0.18" stroke-width="1.2"/>
+    <path d="M60 22 L94 38 V66 C94 84 60 98 60 98 C60 98 26 84 26 66 V38 Z" fill="none" stroke="url(#accent_${uHash})" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0.8" filter="url(#shadow_${uHash})"/>
+    <circle cx="60" cy="22" r="3" fill="#38bdf8"/>
+    <circle cx="26" cy="38" r="2.5" fill="#22d3ee"/>
+    <circle cx="94" cy="38" r="2.5" fill="#34d399"/>
+    <text x="60" y="62" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="38" font-weight="900" fill="#ffffff" text-anchor="middle" dominant-baseline="central" letter-spacing="-1" filter="url(#shadow_${uHash})">${initials}</text>
+  </svg>`;
+
+  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg)))}`;
+}
+
+export function getCompanyLogoUrl(company?: { id?: string; name?: string; tradeName?: string; logoUrl?: string } | null): string {
+  if (!company) return DEFAULT_LOGO_BASE64;
+
+  const isMM = company.id === 'comp-1' || (company.name && company.name.toLowerCase().includes('m&m'));
+
+  if (company.logoUrl && company.logoUrl.trim() !== '') {
+    if (company.logoUrl === '/logo.jpg' && !isMM) {
+      return generateCompanyInitialsLogoSvg(company.tradeName || company.name || 'Empresa');
+    }
+    return company.logoUrl;
+  }
+
+  if (isMM) {
+    return '/logo.jpg';
+  }
+
+  return generateCompanyInitialsLogoSvg(company.tradeName || company.name || 'Empresa');
+}
 
 export function detectDeviceInfo(): string {
   const ua = window.navigator.userAgent;
@@ -82,35 +153,7 @@ export function normalizeImportedClients(raw: any[]): Client[] {
 
 export function normalizeImportedReceipts(raw: any[]): Receipt[] {
   if (!Array.isArray(raw)) return [];
-  return raw.map((r: any) => {
-    const receiptNumber = r.receiptNumber || r.numero || r.numeroRecibo || r.num_recibo || r.os || r.numero_os || r.codigo || String(Math.floor(1000 + Math.random() * 9000));
-    const amountVal = r.amount ?? r.valor ?? r.valorTotal ?? r.total ?? r.preco ?? 0;
-    const amount = typeof amountVal === 'number' ? amountVal : Number(String(amountVal).replace(/[^0-9.,]/g, '').replace(',', '.')) || 0;
-    const statusVal = String(r.status || (r.pago ? 'paid' : (r.pendente ? 'pending' : 'pending'))).toLowerCase();
-    const status: ReceiptStatus = (['pending', 'paid', 'cancelled', 'budget'].includes(statusVal) ? statusVal : (statusVal === 'pago' ? 'paid' : 'pending')) as ReceiptStatus;
-
-    return {
-      id: String(r.id || r._id || r.codigo || 'rec-' + Math.random().toString(36).substring(2, 9)),
-      receiptNumber: String(receiptNumber),
-      companyId: String(r.companyId || r.empresa_id || r.idEmpresa || ''),
-      clientId: String(r.clientId || r.cliente_id || r.idCliente || ''),
-      amount,
-      date: String(r.date || r.data || r.dataEmissao || r.created_at || new Date().toISOString().substring(0, 10)),
-      description: String(r.description || r.descricao || r.servico || r.observacao || r.obs || ''),
-      paymentMethod: (r.paymentMethod || r.formaPagamento || r.forma_pagamento || 'pix') as PaymentMethod,
-      status,
-      createdAt: String(r.createdAt || r.created_at || new Date().toISOString()),
-      deleted: !!(r.deleted || r.deletado || r.excluido),
-      deletedAt: r.deletedAt ? String(r.deletedAt) : null,
-      cascadeDeletedByClientId: r.cascadeDeletedByClientId ? String(r.cascadeDeletedByClientId) : null,
-      equipment: String(r.equipment || r.equipamento || r.aparelho || r.modelo || ''),
-      defect: String(r.defect || r.defeito || r.problema || r.sintoma || ''),
-      spareParts: Array.isArray(r.spareParts || r.pecas) ? (r.spareParts || r.pecas) : [],
-      isBudget: !!(r.isBudget || r.orcamento || r.tipo === 'orcamento' || r.is_budget),
-      discount: Number(r.discount || r.desconto || 0),
-      subtotal: Number(r.subtotal || r.sub_total || (amount + Number(r.discount || r.desconto || 0)))
-    };
-  });
+  return normalizeReceipts(raw);
 }
 
 export function normalizeImportedEmployees(raw: any[]): Employee[] {

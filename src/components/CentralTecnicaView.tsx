@@ -1817,29 +1817,15 @@ Infiltração de umidade com formação de resistência parasitária no encapsul
 - Soprador Térmico Industrial (1500W)
 - Alicate Decapador e Crimpador de Terminais
 
-## Consumíveis Necessários
+## Consumíveis
 - Sensor NTC 10k Vulcanizado W10636831
-- Espaguete Termorretrátil Resinado Acético
-- Fita Mastic Selante Térmica
+- Espaguete Termorretrátil
 
 ## Casos Semelhantes
-- **Caso M&M #DIAG-CONF-2026-01**: Resolvido com substituição do NTC vulcanizado e vedação com resina acética (100% de sucesso).
-- **Caso M&M #RC-0104**: Reincidência eliminada com vedante na passagem do cabo da calha.
-
-## Referências Técnicas Utilizadas
-- **Manual de Serviço Brastemp BRE80AK** (Módulo Inverter pág. 34-38).
-- **Boletim Técnico de Fábrica BT-2026-004**: Procedimento de Vedação de Sensores de Evaporador.
-- **Norma de Manutenção de Refrigeração NBR 15848**.
-
-## Próximos Passos
-1. Validar a substituição do componente no aplicativo M&M.
-2. Registar as fotos pós-reparo e medição ôhmica final de 10.1 kΩ a 25°C.
-3. Emitir ordem de serviço com garantia de 90 dias.
+- Caso M&M #DIAG-CONF-2026-01: Resolvido com NTC vulcanizado.
 
 ## Grau de Confiança
-**98.5% (Extremamente Alto)** — Diagnóstico amparado por 3 evidências físicas diretas, 18 casos históricos da empresa e boletim técnico oficial do fabricante.
-
-*Nota de Segurança de Engenharia:* A substituição de peças foi recomendada unicamente após a confirmação inequívoca de evidências técnicas suficientes (medição ôhmica de 38.2kΩ fora da faixa de 10k).`;
+**98.5%** — Diagnóstico amparado por 3 evidências físicas diretas e casos históricos.`;
 
       setFase38AiOutput(markdown14Sections);
       setFase38AiIsLoading(false);
@@ -30974,4 +30960,18 @@ ${activeReceipts.map(r => `  * O.S. #${r.receiptNumber} (${r.date}): Sintoma: "$
                           value={newCentralComp.functionDesc}
                           onChange={e => setNewCentralComp({ ...newCentralComp, functionDesc: e.target.value })}
                           placeholder="Ex: Monitorar a temperatura física da evaporadora para gerenciar os ciclos de degelo automático."
-                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2
+                          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-zinc-100 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      </div>
+    </>
+  );
+}

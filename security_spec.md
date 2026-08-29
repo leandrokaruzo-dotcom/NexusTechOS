@@ -88,3 +88,25 @@ The following payloads represent malicious attempts to bypass identity, integrit
 ## 3. Test Structure
 
 Verification tests will simulate the Firestore environment using security unit tests to ensure that all read and write rules are fully enforced.
+
+## 4. Red Team Security Specification: Hybrid Search & Semantic Embeddings (Fase 1)
+
+This section specifies the security boundaries, tenant isolation guarantees, injection defenses, and resilience protocols for the Hybrid Search and Semantic Embeddings retrieval engine.
+
+### 4.1 Tenant Data Boundary & Isolation Invariants
+1. **Strict Multi-Tenant Scoping**: Chunks extracted from a tenant's private technical library (marked with `tenantId: string`) must NEVER be returned in semantic, lexical, or exact search results for another tenant.
+2. **Global Partition Rule**: Chunks marked with `tenantId: 'global'` (Platform Official Technical Library) are public and readable by all authenticated tenant users, but write-protected.
+3. **Cross-Tenant Vector Query Rejection**: All hybrid search operations must mandate an explicit `tenantId`. Any query attempting to access chunks belonging to `tenantB` while authenticated in `tenantA` context must be filtered out at the retrieval layer before ranking.
+
+### 4.2 Semantic Query & Prompt Injection Defenses
+1. **Query Sanitization**: Incoming query strings to `/api/knowledge-ai/embeddings` and `/api/appliance/nexus-ai-specialist` are strictly sanitized, capped at maximum 1000 characters, and stripped of prompt delimiter injections.
+2. **Context Window Protection**: The Hybrid Search Engine restricts the maximum number of retrieved context chunks passed to the Gemini model (top 6 highest-scoring chunks) to prevent context window saturation and "Denial of Wallet" consumption.
+
+### 4.3 API Key Security & Server-Side Encapsulation
+1. **Zero Client API Key Leakage**: Embedding calls to Gemini (`gemini-embedding-2-preview`) MUST only occur on the Express server (`/api/knowledge-ai/embeddings`). No API key is ever exposed in client JavaScript or browser storage.
+2. **Telemetry Headers**: All server-side GenAI calls must specify `'User-Agent': 'aistudio-build'` in `httpOptions`.
+
+### 4.4 Offline Contingency & Graceful Degradation
+1. **Dual-Mode Vectorization**: In offline environments or under Gemini API quota exhaustion (429/503), the engine activates deterministic local semantic hashing and exact/lexical retrieval so that technicians in field operations are never blocked.
+2. **Backward Compatibility**: Existing RAG queries continue functioning without breaking changes during and after vector indexing.
+

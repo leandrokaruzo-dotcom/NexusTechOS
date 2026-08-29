@@ -1,7 +1,7 @@
 import { 
   FileText, Users, DollarSign, Clock, ArrowRight, Plus, 
   Send, Download, CheckCircle, AlertCircle, Settings2, Trash2, Check, Calendar,
-  Shield, Wrench
+  Shield, Wrench, ClipboardList, BookOpen, Sparkles
 } from 'lucide-react';
 import { Company, Client, Receipt } from '../types';
 import { formatCurrency, formatDateBR, getPaymentMethodName, generateReceiptPDF, sendMessageAPI, parseTemplate, normalizePhoneForWhatsApp, getParsedMessage } from '../utils';
@@ -201,328 +201,325 @@ export default function Dashboard({
       />
 
       {/* Desktop Dashboard View (Hidden on mobile) */}
-      <div className="hidden md:block space-y-5">
-      {/* Dynamic Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-        <div>
-          <h2 className="text-lg font-bold text-gray-800 tracking-tight">
-            Olá, {activeCompany ? activeCompany.name.split(' ')[0] : 'Bem-vindo'}!
-          </h2>
-          <p className="text-gray-500 text-xs mt-0.5">
-            Aqui está o resumo financeiro da empresa <strong className="text-gray-700">{activeCompany?.name || 'Não selecionada'}</strong>.
-          </p>
-        </div>
-        
-        {/* Rapid Actions */}
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => onNavigate('receipts')}
-            className="flex items-center space-x-1.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-medium px-3.5 py-2 rounded-lg text-xs transition-all shadow-sm cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 text-white stroke-[2.5px]" />
-            <span>Emitir Recibo</span>
-          </button>
-          <button
-            onClick={() => onNavigate('clients')}
-            className="flex items-center space-x-1.5 bg-gray-100 hover:bg-gray-200 active:scale-95 text-gray-700 font-medium px-3.5 py-2 rounded-lg text-xs transition-all cursor-pointer border border-gray-200/50"
-          >
-            <Users className="w-3.5 h-3.5 text-gray-500" />
-            <span>Cadastrar Cliente</span>
-          </button>
-          <button
-            onClick={() => onNavigate('technical_visits')}
-            className="flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-medium px-3.5 py-2 rounded-lg text-xs transition-all shadow-sm cursor-pointer"
-          >
-            <Calendar className="w-3.5 h-3.5 text-white" />
-            <span>Agendar Visita</span>
-          </button>
-          <button
-            onClick={() => onNavigate('cash_flow')}
-            className="flex items-center space-x-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 active:scale-95 text-white font-extrabold px-3.5 py-2 rounded-lg text-xs transition-all shadow-md cursor-pointer border border-amber-400/25 shadow-amber-100 ring-2 ring-amber-500/20"
-          >
-            <DollarSign className="w-3.5 h-3.5 text-white stroke-[2.5px] animate-pulse" />
-            <span>Fluxo de Caixa</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Quick Access Banners Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Banner 1: Technical Visits and Warranty Return */}
-        <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-xl p-4.5 border border-slate-800 shadow-md relative overflow-hidden flex flex-col justify-between">
-          {/* Abstract decorative background elements */}
-          <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
-          <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none"></div>
+      <div className="hidden md:block space-y-6">
+        {/* Dynamic Header & Primary Quick Action Bar */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center space-x-2">
+              <span className="text-[10px] font-black uppercase tracking-widest bg-sky-100 text-sky-800 px-2 py-0.5 rounded-md border border-sky-200">
+                CENTRAL DE TRABALHO
+              </span>
+              <span className="text-[10px] font-bold text-slate-400">
+                Enterprise Minimalist OS
+              </span>
+            </div>
+            <h2 className="text-xl font-bold text-slate-900 tracking-tight mt-1">
+              Olá, {activeCompany ? activeCompany.name.split(' ')[0] : 'Bem-vindo'}!
+            </h2>
+            <p className="text-slate-500 text-xs mt-0.5">
+              Gestão operacional da empresa <strong className="text-slate-800">{activeCompany?.name || 'Não selecionada'}</strong>
+            </p>
+          </div>
           
-          <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 h-full">
-            <div className="flex items-start gap-3.5">
-              <div className="p-3 bg-indigo-500/20 rounded-xl border border-indigo-400/20 text-indigo-300 shrink-0 shadow-inner">
-                <Calendar className="w-6 h-6 animate-pulse" />
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[9px] font-extrabold uppercase tracking-widest bg-indigo-500/30 text-indigo-300 px-2 py-0.5 rounded border border-indigo-400/20">
-                    Agenda
-                  </span>
-                  <span className="text-[9px] font-extrabold uppercase tracking-widest bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded border border-amber-400/20 flex items-center gap-0.5">
-                    <Shield className="w-2.5 h-2.5" />
-                    Garantia Integrada
-                  </span>
-                </div>
-                <h3 className="font-extrabold text-sm text-slate-100 tracking-tight">
-                  Agenda de Visitas & Retornos
-                </h3>
-                <p className="text-slate-300 text-xs leading-relaxed max-w-xl">
-                  Agende visitas a domicílio, ordens de serviço e associe retornos de garantia de forma vinculada a OS passadas.
-                </p>
-              </div>
-            </div>
-            
-            <div className="flex flex-col xs:flex-row gap-2 shrink-0 self-start sm:self-auto w-full sm:w-auto mt-2 sm:mt-0">
-              <button
-                onClick={() => onNavigate('technical_visits')}
-                className="flex items-center justify-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition-all shadow-md cursor-pointer text-center"
-              >
-                <span>Acessar Visitas</span>
-                <ArrowRight className="w-3.5 h-3.5 text-white" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Banner 2: Cash Flow and Financial Management (Glow and highlight style) */}
-        <div className="bg-gradient-to-r from-emerald-950 via-teal-950 to-emerald-950 text-white rounded-xl p-4.5 border border-emerald-800 shadow-md relative overflow-hidden flex flex-col justify-between hover:shadow-lg transition-all duration-300">
-          {/* Glowing gradient backdrops */}
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
-          <div className="absolute -bottom-10 -left-10 w-40 h-40 bg-teal-500/10 rounded-full blur-3xl pointer-events-none"></div>
-          
-          <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-4 h-full">
-            <div className="flex items-start gap-3.5">
-              <div className="p-3 bg-emerald-500/20 rounded-xl border border-emerald-400/20 text-emerald-300 shrink-0 shadow-inner">
-                <DollarSign className="w-6 h-6 text-emerald-400 animate-pulse" />
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-[9px] font-extrabold uppercase tracking-widest bg-emerald-500/30 text-emerald-300 px-2 py-0.5 rounded border border-emerald-400/20">
-                    Destaque
-                  </span>
-                  <span className="text-[9px] font-extrabold uppercase tracking-widest bg-amber-500/25 text-amber-300 px-2 py-0.5 rounded border border-amber-400/20 flex items-center gap-0.5 font-bold">
-                    ★ Controle Financeiro
-                  </span>
-                </div>
-                <h3 className="font-extrabold text-sm text-slate-100 tracking-tight">
-                  Fluxo de Caixa & Gestão Financeira
-                </h3>
-                <p className="text-emerald-100/90 text-xs leading-relaxed max-w-xl">
-                  Acompanhe entradas, registre despesas, verifique saldos acumulados e tome decisões com base em demonstrativos de faturamento.
-                </p>
-              </div>
-            </div>
-            
-            <div className="flex flex-col xs:flex-row gap-2 shrink-0 self-start sm:self-auto w-full sm:w-auto mt-2 sm:mt-0">
-              <button
-                onClick={() => onNavigate('cash_flow')}
-                className="flex items-center justify-center space-x-1.5 bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs transition-all shadow-md cursor-pointer text-center border border-emerald-400/30 ring-2 ring-emerald-500/20"
-              >
-                <span>Fluxo de Caixa</span>
-                <ArrowRight className="w-3.5 h-3.5 text-white" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI: Total Faturado */}
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-start justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-              Faturado (Pago)
-            </span>
-            <h3 className="text-xl font-bold text-gray-900 tracking-tight font-mono">
-              {formatCurrency(totalPaid)}
-            </h3>
-            <span className="inline-flex items-center text-[10px] text-green-700 bg-green-100 border border-green-200 px-2 py-0.5 rounded font-medium mt-1">
-              ↑ Quitado
-            </span>
-          </div>
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded">
-            <DollarSign className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* KPI: Pendente */}
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-start justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-              Cobranças Pendentes
-            </span>
-            <h3 className="text-xl font-bold text-gray-900 tracking-tight font-mono">
-              {formatCurrency(totalPending)}
-            </h3>
-            <span className="inline-flex items-center text-[10px] text-yellow-700 bg-yellow-100 border border-yellow-200 px-2 py-0.5 rounded font-medium mt-1">
-              A receber
-            </span>
-          </div>
-          <div className="p-2.5 bg-yellow-50 text-yellow-600 rounded">
-            <Clock className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* KPI: Emitidos */}
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-start justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-              Recibos Emitidos
-            </span>
-            <h3 className="text-xl font-bold text-gray-900 tracking-tight font-mono">
-              {totalReceiptsCount}
-            </h3>
-            <span className="inline-flex items-center text-[10px] text-gray-600 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded font-medium mt-1">
-              Competência ativa
-            </span>
-          </div>
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded">
-            <FileText className="w-5 h-5" />
-          </div>
-        </div>
-
-        {/* KPI: Clientes */}
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex items-start justify-between">
-          <div className="space-y-1">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-              Clientes Ativos
-            </span>
-            <h3 className="text-xl font-bold text-gray-900 tracking-tight font-mono">
-              {activeClientsCount}
-            </h3>
-            <span className="inline-flex items-center text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded font-medium mt-1">
-              Base integrada
-            </span>
-          </div>
-          <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded">
-            <Users className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
-
-      {/* Analytics & Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        
-        {/* Revenue SVG Chart (Left Column - 2/3 wide on desktop) */}
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm lg:col-span-2 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h4 className="text-sm font-bold text-gray-800">Evolução do Faturamento (Pago)</h4>
-              <p className="text-[11px] text-gray-400">Receita consolidada nos últimos 6 meses</p>
-            </div>
-            <button 
-              onClick={() => onNavigate('reports')} 
-              className="text-xs text-blue-600 hover:text-blue-700 font-semibold flex items-center space-x-1"
+          {/* Primary Action Buttons */}
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              onClick={() => onNavigate('budgets')}
+              className="flex items-center space-x-2 bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-bold px-4 py-2.5 rounded-xl text-xs transition-all shadow-sm cursor-pointer"
             >
-              <span>Ver relatórios</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <Plus className="w-4 h-4 text-white stroke-[2.5px]" />
+              <span>Nova Ordem de Serviço</span>
+            </button>
+            <button
+              onClick={() => onNavigate('clients')}
+              className="flex items-center space-x-2 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer border border-slate-200"
+            >
+              <Users className="w-4 h-4 text-slate-500" />
+              <span>Cadastrar Cliente</span>
+            </button>
+            <button
+              onClick={() => onNavigate('technical_visits')}
+              className="flex items-center space-x-2 bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer border border-slate-200"
+            >
+              <Calendar className="w-4 h-4 text-slate-500" />
+              <span>Agendar Visita</span>
+            </button>
+            <button
+              onClick={() => onNavigate('cash_flow')}
+              className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-all shadow-sm cursor-pointer"
+            >
+              <DollarSign className="w-4 h-4 text-white stroke-[2.5px]" />
+              <span>Fluxo de Caixa</span>
             </button>
           </div>
-
-          {/* Handcrafted Responsive Bar Chart SVG */}
-          <div className="w-full h-40 bg-gray-50/70 p-3 rounded-lg flex items-end justify-between border border-gray-200/60 mt-1">
-            {chartData.map((d, index) => {
-              const pct = (d.value / maxChartValue) * 100;
-              const barHeight = Math.max(pct, 5); // minimum bar height to keep labels neat
-              return (
-                <div key={index} className="flex flex-col items-center flex-1 group">
-                  <div className="relative w-full flex justify-center mb-1.5">
-                    {/* Tooltip on hover */}
-                    <span className="absolute bottom-full mb-1 opacity-0 group-hover:opacity-100 bg-gray-950 text-white text-[9px] font-mono px-2 py-1 rounded shadow-lg transition-opacity duration-150 z-10 pointer-events-none whitespace-nowrap">
-                      {formatCurrency(d.value)}
-                    </span>
-                    {/* Bar graphic */}
-                    <div 
-                      style={{ height: `${barHeight * 0.75}px` }}
-                      className="w-8 sm:w-12 bg-blue-500 hover:bg-blue-600 rounded transition-all duration-300 shadow-sm"
-                    />
-                  </div>
-                  <span className="text-[10px] font-bold text-gray-500 font-mono">
-                    {d.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
         </div>
 
-        {/* Status Distribution (Right Column - 1/3 wide) */}
-        <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col justify-between">
-          <div>
-            <h4 className="text-sm font-bold text-gray-800">Taxa de Conversão</h4>
-            <p className="text-[11px] text-gray-400">Proporção de recebidos vs pendentes</p>
-          </div>
-
-          <div className="flex flex-col items-center justify-center my-3 py-1">
-            {/* Custom SVG Ring Chart */}
-            {totalPaid + totalPending === 0 ? (
-              <div className="h-24 flex items-center justify-center text-gray-400 text-xs italic">
-                Nenhum recibo emitido.
-              </div>
-            ) : (
-              <div className="relative flex items-center justify-center">
-                <svg className="w-24 h-24 transform -rotate-90">
-                  {/* Background Circle */}
-                  <circle
-                    cx="48"
-                    cy="48"
-                    r="38"
-                    className="stroke-gray-100"
-                    strokeWidth="8"
-                    fill="transparent"
-                  />
-                  {/* Progress Circle for PAID status */}
-                  <circle
-                    cx="48"
-                    cy="48"
-                    r="38"
-                    className="stroke-blue-500"
-                    strokeWidth="8"
-                    fill="transparent"
-                    strokeDasharray={2 * Math.PI * 38}
-                    strokeDashoffset={2 * Math.PI * 38 * (1 - totalPaid / (totalPaid + totalPending))}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <div className="absolute flex flex-col items-center">
-                  <span className="text-base font-bold text-gray-800 font-mono">
-                    {Math.round((totalPaid / (totalPaid + totalPending)) * 100)}%
-                  </span>
-                  <span className="text-[9px] uppercase font-bold tracking-wider text-blue-700 bg-blue-50 border border-blue-100 px-1 py-0.2 rounded mt-0.5">
-                    Quitado
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-center pt-2 border-t border-gray-100">
+        {/* Central de Trabalho - Priority Workstation Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          
+          {/* Workstation 1: Ordens de Serviço */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between group">
             <div>
-              <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">
-                Total Pago
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2.5 bg-sky-50 text-sky-600 rounded-xl border border-sky-100">
+                  <ClipboardList className="w-5 h-5" />
+                </div>
+                <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${pendingBudgetsCount > 0 ? 'bg-amber-100 text-amber-800 border border-amber-200' : 'bg-slate-100 text-slate-600'}`}>
+                  {pendingBudgetsCount} Pendente(s)
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                Ordens de Serviço
+              </h3>
+              <p className="text-slate-500 text-xs mt-1 leading-relaxed">
+                Abertura rápida de OS, inclusão de laudos, orçamentos e fotos técnicas.
+              </p>
+            </div>
+            <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Fluxo Operacional OS</span>
+              <button
+                onClick={() => onNavigate('budgets')}
+                className="text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center space-x-1 cursor-pointer"
+              >
+                <span>Acessar OS</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Workstation 2: Biblioteca Técnica (Sua Principal Ferramenta) */}
+          <div className="bg-gradient-to-br from-slate-900 to-slate-950 text-white p-5 rounded-2xl border border-slate-800 shadow-md flex flex-col justify-between relative overflow-hidden group">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2.5 bg-emerald-500/20 text-emerald-400 rounded-xl border border-emerald-500/30">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 tracking-wider">
+                  FERRAMENTA PRINCIPAL
+                </span>
+              </div>
+              <h3 className="text-sm font-extrabold text-white group-hover:text-emerald-300 transition-colors">
+                Biblioteca Técnica
+              </h3>
+              <p className="text-slate-300 text-xs mt-1 leading-relaxed">
+                Consulta instantânea de manuais, esquemas elétricos e códigos de erro por fabricante.
+              </p>
+
+              {/* Quick Search trigger input */}
+              <div className="mt-3 relative">
+                <input
+                  type="text"
+                  placeholder="Pesquisar Modelo, Código de Erro ou Fabricante..."
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      onNavigate('technical_library');
+                    }
+                  }}
+                  className="w-full bg-slate-800/80 border border-slate-700 text-xs text-white placeholder-slate-400 rounded-xl px-3 py-2 focus:outline-none focus:border-emerald-400 transition-all"
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 mt-4 border-t border-slate-800 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Acervo Técnico Isolado</span>
+              <button
+                onClick={() => onNavigate('technical_library')}
+                className="text-xs font-bold text-emerald-400 hover:text-emerald-300 flex items-center space-x-1 cursor-pointer"
+              >
+                <span>Abrir Biblioteca</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Workstation 3: IA Especialista (Gemini) */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between group">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100">
+                  <Sparkles className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 border border-indigo-200">
+                  IA Gemini
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                IA Especialista Técnico
+              </h3>
+              <p className="text-slate-500 text-xs mt-1 leading-relaxed">
+                Diagnóstico inteligente de defeitos, testes de bancada e consulta de manuais via IA.
+              </p>
+            </div>
+            <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Diagnóstico Inteligente</span>
+              <button
+                onClick={() => onNavigate('appliance_expert')}
+                className="text-xs font-bold text-indigo-600 hover:text-indigo-700 flex items-center space-x-1 cursor-pointer"
+              >
+                <span>Consultar IA</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Workstation 4: Agenda de Visitas */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between group">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  Agenda
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 group-hover:text-emerald-600 transition-colors">
+                Agenda & Visitas Técnicas
+              </h3>
+              <p className="text-slate-500 text-xs mt-1 leading-relaxed">
+                Agendamento de chamados a domicílio, retornos e atendimento em campo.
+              </p>
+            </div>
+            <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Chamados Agendados</span>
+              <button
+                onClick={() => onNavigate('technical_visits')}
+                className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center space-x-1 cursor-pointer"
+              >
+                <span>Ver Agenda</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Workstation 5: Clientes */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between group">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2.5 bg-slate-100 text-slate-700 rounded-xl border border-slate-200">
+                  <Users className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
+                  {activeClientsCount} Clientes
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 group-hover:text-sky-600 transition-colors">
+                Base de Clientes
+              </h3>
+              <p className="text-slate-500 text-xs mt-1 leading-relaxed">
+                Cadastro de novos clientes, localização e histórico de serviços realizados.
+              </p>
+            </div>
+            <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-400">Histórico de Atendimentos</span>
+              <button
+                onClick={() => onNavigate('clients')}
+                className="text-xs font-bold text-slate-700 hover:text-slate-900 flex items-center space-x-1 cursor-pointer"
+              >
+                <span>Acessar Clientes</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Workstation 6: Equipamentos & Peças */}
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:border-sky-300 transition-all flex flex-col justify-between group">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl border border-amber-100">
+                  <Wrench className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200">
+                  Equipamentos
+                </span>
+              </div>
+              <h3 className="text-sm font-bold text-slate-900 group-hover:text-amber-600 transition-colors">
+                Equipamentos & Peças
+              </h3>
+              <p className="text-slate-500 text-xs mt-1 leading-relaxed">
+                Gerador de etiquetas QR Code e controle de peças/insumos técnicos em estoque.
+              </p>
+            </div>
+            <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <button
+                  onClick={() => onNavigate('label_generator')}
+                  className="text-xs font-bold text-amber-600 hover:text-amber-700 cursor-pointer"
+                >
+                  Etiquetas
+                </button>
+                <span className="text-slate-300">•</span>
+                <button
+                  onClick={() => onNavigate('spare_parts')}
+                  className="text-xs font-bold text-slate-600 hover:text-slate-800 cursor-pointer"
+                >
+                  Estoque
+                </button>
+              </div>
+              <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+            </div>
+          </div>
+
+        </div>
+
+        {/* Essential Metrics Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Faturado Quitado
               </span>
-              <span className="text-xs font-bold text-blue-600 font-mono">
+              <h3 className="text-lg font-bold text-slate-900 font-mono mt-0.5">
                 {formatCurrency(totalPaid)}
-              </span>
+              </h3>
             </div>
+            <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
+              <DollarSign className="w-4 h-4" />
+            </div>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
             <div>
-              <span className="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">
-                A Receber
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Cobranças Pendentes
               </span>
-              <span className="text-xs font-bold text-yellow-600 font-mono">
+              <h3 className="text-lg font-bold text-slate-900 font-mono mt-0.5">
                 {formatCurrency(totalPending)}
+              </h3>
+            </div>
+            <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
+              <Clock className="w-4 h-4" />
+            </div>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Comprovantes / Recibos
               </span>
+              <h3 className="text-lg font-bold text-slate-900 font-mono mt-0.5">
+                {totalReceiptsCount}
+              </h3>
+            </div>
+            <div className="p-2 bg-sky-50 text-sky-600 rounded-lg">
+              <FileText className="w-4 h-4" />
+            </div>
+          </div>
+
+          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
+            <div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                Clientes Registrados
+              </span>
+              <h3 className="text-lg font-bold text-slate-900 font-mono mt-0.5">
+                {activeClientsCount}
+              </h3>
+            </div>
+            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg">
+              <Users className="w-4 h-4" />
             </div>
           </div>
         </div>
-      </div>
 
       {/* Recent Receipts Table / Card View for Mobile */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">

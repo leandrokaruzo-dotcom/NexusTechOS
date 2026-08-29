@@ -1,0 +1,26 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "presence": {
+      "$tenantId": {
+        ".read": "auth != null",
+
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+
+          ".validate": "newData.hasOnly(['state', 'lastChanged'])",
+
+          "state": {
+            ".validate": "newData.isString() && (newData.val() === 'online' || newData.val() === 'offline')"
+          },
+
+          "lastChanged": {
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    }
+  }
+}

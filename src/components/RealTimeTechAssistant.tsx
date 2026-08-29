@@ -50,6 +50,7 @@ import {
   TechnicalPhoto
 } from '../types';
 import { getPrepopulatedTechnicalDatabase } from '../data/technicalDatabase';
+import NexusCopilot from './NexusCopilot';
 
 interface RealTimeTechAssistantProps {
   equipment: string;
@@ -74,6 +75,7 @@ interface RealTimeTechAssistantProps {
   employeeId: string;
   diagnosticSession?: any;
   onUpdateDiagnosticSession?: (session: any) => void;
+  onShowNotification?: (msg: string, type: 'success' | 'error') => void;
 }
 
 interface AudioAttachment {
@@ -115,7 +117,8 @@ export default function RealTimeTechAssistant({
   onSetDiagnosis,
   employeeId,
   diagnosticSession,
-  onUpdateDiagnosticSession
+  onUpdateDiagnosticSession,
+  onShowNotification = () => {}
 }: RealTimeTechAssistantProps) {
   const [activeTab, setActiveTab] = useState<'console' | 'measurements' | 'procedures' | 'library' | 'expert' | 'diagnostico' | 'engenharia' | 'mapa'>('console');
   const [isMaximized, setIsMaximized] = useState(false);
@@ -291,7 +294,8 @@ export default function RealTimeTechAssistant({
   const matchedModel = techDb.models.find((m: any) => {
     if (!equipment) return false;
     const eqUpper = equipment.toUpperCase();
-    return eqUpper.includes(m.code.toUpperCase()) || m.code.toUpperCase().includes(eqUpper);
+    const codeUpper = (m.code || m.model || '').toUpperCase();
+    return codeUpper.length > 0 && (eqUpper.includes(codeUpper) || codeUpper.includes(eqUpper));
   });
 
   // Client operator lookup
@@ -1094,7 +1098,32 @@ Para o modelo **${equipment || 'em análise'}** com o sintoma **"${userText}"**:
         
         {/* TAB 1: CONSOLE / MODO ATENDIMENTO */}
         {activeTab === 'console' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 animate-fade-in text-white">
+          <div className="space-y-4 animate-fade-in text-white">
+            
+            {/* Nexus Copilot Engine */}
+            <NexusCopilot
+              equipment={equipment}
+              defect={defect}
+              diagnosis={diagnosis}
+              clientId={clientId}
+              serialNumber={serialNumber}
+              activeCompanyId={activeCompanyId}
+              employees={employees}
+              spareParts={spareParts}
+              timeline={timeline}
+              onAddTimelineEvent={onAddTimelineEvent}
+              measurements={measurements}
+              onAddMeasurement={onAddMeasurement}
+              photos={photos}
+              onAddPhoto={onAddPhoto}
+              onSetEquipment={onSetEquipment}
+              onSetDefect={onSetDefect}
+              onSetDiagnosis={onSetDiagnosis}
+              onShowNotification={onShowNotification}
+              employeeId={employeeId}
+            />
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
             
             {/* Left Column - Diagnostic session fields */}
             <div className="lg:col-span-7 space-y-4">
@@ -1319,6 +1348,7 @@ Para o modelo **${equipment || 'em análise'}** com o sintoma **"${userText}"**:
 
             </div>
           </div>
+        </div>
         )}
 
         {/* TAB 2: MEDIÇÕES TÉCNICAS */}

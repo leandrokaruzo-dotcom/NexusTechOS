@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { playNotificationChime } from '../utils/sound';
 import { useApp } from '../contexts/AppContext';
+import { PLATFORM_LOGO_URL } from '../branding/platformBrandAssets';
 
 interface APIIntegrationProps {
   apiConfig: MessageAPIConfig;
@@ -790,7 +791,7 @@ Agradecemos a sua preferência!
                           }
                           const testNotification = new Notification(`OS de Teste - ${activeCompany?.tradeName || activeCompany?.name || 'Empresa'}`, {
                             body: 'Cliente: Jesus Leandro da Silva\nAparelho: Ar Condicionado Split\nToque de alerta ativado!',
-                            icon: '/logo.jpg',
+                            icon: activeCompany?.logoUrl || PLATFORM_LOGO_URL,
                             requireInteraction: true // Mantém flutuando na tela
                           });
                           testNotification.onclick = () => {

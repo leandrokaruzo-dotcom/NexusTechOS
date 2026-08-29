@@ -1,14 +1,18 @@
 import { initializeApp } from 'firebase/app';
+import { getStorage } from 'firebase/storage';
+import { getDatabase } from 'firebase/database';
 import { 
   initializeFirestore, 
   persistentLocalCache, 
   persistentMultipleTabManager,
+  setLogLevel,
   setDoc as originalSetDoc,
   writeBatch as originalWriteBatch,
   getDocs as originalGetDocs,
   getDoc as originalGetDoc,
   deleteDoc as originalDeleteDoc,
   onSnapshot as originalOnSnapshot,
+  doc,
   Query,
   QuerySnapshot,
   DocumentSnapshot,
@@ -19,6 +23,7 @@ import {
 import { 
   getAuth, 
   signInWithPopup, 
+  signInWithEmailAndPassword,
   GoogleAuthProvider, 
   onAuthStateChanged, 
   User 
@@ -38,186 +43,89 @@ const hasRealConfig = appletConfig &&
   appletConfig.projectId && 
   !isPlaceholder(appletConfig.projectId);
 
-const legacyConfig = {
-  apiKey: "AIzaSyDgMoHqlPIz7immTg0DtNoMbNLlq7pwF88",
-  authDomain: "custom-karst-bwjkk.firebaseapp.com",
-  projectId: "custom-karst-bwjkk",
-  storageBucket: "custom-karst-bwjkk.firebasestorage.app",
-  messagingSenderId: "375366186814",
-  appId: "1:375366186814:web:ec91bd1f988d7e058c5e6f"
-};
-
-const deftBraidConfig = {
-  projectId: "deft-braid-4wjrd",
+const nexustechConfig = {
+  projectId: "nexustech-os-web",
   appId: "1:90488444487:web:a23d95bc808b13c78a0362",
-  apiKey: "AIzaSyC3zdehRlaMt6xx6uhz3-ZIguaoDQETA_Q",
-  authDomain: "deft-braid-4wjrd.firebaseapp.com",
-  storageBucket: "deft-braid-4wjrd.firebasestorage.app",
+  apiKey: appletConfig?.apiKey || "AIzaSyC3zdehRlaMt6xx6uhz3-ZIguaoDQETA_Q",
+  authDomain: "nexustech-os-web.firebaseapp.com",
+  databaseURL: "https://nexustech-os-web-default-rtdb.firebaseio.com/",
+  storageBucket: "nexustech-os-web.firebasestorage.app",
   messagingSenderId: "90488444487"
 };
 
 const firebaseConfig = hasRealConfig ? {
   apiKey: appletConfig.apiKey,
-  authDomain: appletConfig.authDomain,
-  projectId: appletConfig.projectId,
-  storageBucket: appletConfig.storageBucket,
+  authDomain: appletConfig.authDomain || "nexustech-os-web.firebaseapp.com",
+  databaseURL: "https://nexustech-os-web-default-rtdb.firebaseio.com/",
+  projectId: appletConfig.projectId || "nexustech-os-web",
+  storageBucket: appletConfig.storageBucket || "nexustech-os-web.firebasestorage.app",
   messagingSenderId: appletConfig.messagingSenderId,
   appId: appletConfig.appId
-} : deftBraidConfig;
+} : nexustechConfig;
 
-const storedDbId = typeof window !== 'undefined' ? localStorage.getItem('selected_firestore_database_id') : null;
-const storedProjId = typeof window !== 'undefined' ? localStorage.getItem('selected_firestore_project_id') : null;
+export const OFFICIAL_DATABASE_ID = appletConfig?.firestoreDatabaseId || "ai-studio-nexustechos-d0df8dcc-9d99-4919-b85b-e903bc37adaa";
 
-function getProjConfig(projId: string) {
-  if (projId === "deft-braid-4wjrd") {
-    return deftBraidConfig;
+/**
+ * STEP 1: CONFIGURATION LOCK (TRAVA DE CONFIGURAÇÃO DO FIREBASE)
+ * Validates runtime Firebase configuration against official nexustech-os-web parameters.
+ * Prevents silent fallback or auto-overwriting of config.
+ */
+export function validateFirebaseConfigLock(): { isValid: boolean; warnings: string[] } {
+  const warnings: string[] = [];
+  const EXPECTED_PROJECT_ID = "nexustech-os-web";
+  const EXPECTED_AUTH_DOMAIN = "nexustech-os-web.firebaseapp.com";
+  const EXPECTED_STORAGE_BUCKET = "nexustech-os-web.firebasestorage.app";
+  const EXPECTED_DATABASE_ID = appletConfig?.firestoreDatabaseId || "ai-studio-nexustechos-d0df8dcc-9d99-4919-b85b-e903bc37adaa";
+
+  if (firebaseConfig.projectId !== EXPECTED_PROJECT_ID) {
+    warnings.push(`[CONFIG-LOCK WARN] Project ID divergente: obtido "${firebaseConfig.projectId}", esperado "${EXPECTED_PROJECT_ID}"`);
   }
-  if (projId === "custom-karst-bwjkk") {
-    return legacyConfig;
+  if (firebaseConfig.authDomain !== EXPECTED_AUTH_DOMAIN) {
+    warnings.push(`[CONFIG-LOCK WARN] Auth Domain divergente: obtido "${firebaseConfig.authDomain}", esperado "${EXPECTED_AUTH_DOMAIN}"`);
   }
-  return firebaseConfig;
+  if (firebaseConfig.storageBucket !== EXPECTED_STORAGE_BUCKET) {
+    warnings.push(`[CONFIG-LOCK WARN] Storage Bucket divergente: obtido "${firebaseConfig.storageBucket}", esperado "${EXPECTED_STORAGE_BUCKET}"`);
+  }
+  if (OFFICIAL_DATABASE_ID !== EXPECTED_DATABASE_ID) {
+    warnings.push(`[CONFIG-LOCK WARN] Database ID divergente: obtido "${OFFICIAL_DATABASE_ID}", esperado "${EXPECTED_DATABASE_ID}"`);
+  }
+
+  if (warnings.length === 0) {
+    console.log(`[CONFIG-LOCK] Configuração do Firebase travada e validada com sucesso!\nFirebase projectId: ${EXPECTED_PROJECT_ID}\nFirestore databaseId: ${EXPECTED_DATABASE_ID}`);
+  } else {
+    console.warn(`[CONFIG-LOCK] Divergências encontradas na configuração do Firebase:`, warnings);
+  }
+
+  return {
+    isValid: warnings.length === 0,
+    warnings
+  };
 }
 
-const activeProjId = storedProjId || (hasRealConfig ? appletConfig.projectId : "deft-braid-4wjrd");
-const activeDbId = storedDbId || (hasRealConfig ? appletConfig.firestoreDatabaseId : "ai-studio-remixremixremixr-06b42861-6eae-420c-b625-b3efb7314b77");
+// Execute configuration lock validation immediately at startup
+validateFirebaseConfigLock();
 
-const activeFirebaseConfig = getProjConfig(activeProjId);
+console.log(`Firebase projectId: ${firebaseConfig.projectId || "nexustech-os-web"}`);
+console.log(`Firestore databaseId: ${OFFICIAL_DATABASE_ID}`);
+
+export const activeFirebaseConfig = firebaseConfig;
+export { firebaseConfig };
 
 const app = initializeApp(activeFirebaseConfig);
-export let db = initializeFirestore(app, {
+export const storage = getStorage(app);
+export const realtimeDb = getDatabase(app);
+
+try {
+  setLogLevel('error');
+} catch (e) {}
+
+export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({
     tabManager: persistentMultipleTabManager()
   })
-}, activeDbId);
-
-export function setDbInstance(newInstance: any) {
-  db = newInstance;
-}
+}, OFFICIAL_DATABASE_ID);
 
 export const activeConfig = activeFirebaseConfig;
-
-export interface CandidateDb {
-  id: string;
-  name: string;
-  projectId: string;
-  databaseId: string;
-  instance: any;
-}
-
-export const candidateDbs: CandidateDb[] = [];
-
-// Helper array of configurations we want to scan
-const projectConfigs = [
-  { key: "active", name: "Projeto Ativo", config: activeConfig },
-  { key: "deft_braid", name: "Projeto Base (deft-braid-4wjrd)", config: deftBraidConfig },
-  { key: "legacy", name: "Projeto Legado (custom-karst-bwjkk)", config: legacyConfig }
-];
-
-// Generate all possible database names that might have been created dynamically in the past
-const appSlugs = [
-  "remixremixgerenc",
-  "remixremixremixr",
-  "remixgerenc",
-  "remixremix",
-  "remix",
-  "remixr",
-  "gerenc",
-  "eletrorefrigeracao",
-  "eletro",
-  "mmeletro"
-];
-
-const appletIds = [
-  "06b42861-6eae-420c-b625-b3efb7314b77",
-  "51728abf-2dfd-4094-b776-a56b6df68c75",
-  "a6ddda59-3fb9-45cd-a404-8f91ec0b9b07" // Current Applet ID
-];
-
-const generatedDatabaseIds: { id: string; label: string }[] = [];
-
-// Standard known ones
-generatedDatabaseIds.push(
-  { id: "ai-studio-remixremixgerenc-51728abf-2dfd-4094-b776-a56b6df68c75", label: "Banco de Gerenciamento Anterior (51728abf)" },
-  { id: "ai-studio-remixremixremixr-06b42861-6eae-420c-b625-b3efb7314b77", label: "Banco Principal EletroRefrigeração (06b42861)" },
-  { id: "ai-studio-remixremixgerenc-06b42861-6eae-420c-b625-b3efb7314b77", label: "Banco de Recuperação Secundário (06b42861)" },
-  { id: "ai-studio-remixremixremixr-51728abf-2dfd-4094-b776-a56b6df68c75", label: "Banco de Recuperação Histórico (51728abf)" }
-);
-
-// Dynamic combinations of slugs and applet IDs
-appSlugs.forEach((slug) => {
-  appletIds.forEach((appletId) => {
-    const fullDbId = `ai-studio-${slug}-${appletId}`;
-    if (!generatedDatabaseIds.some(item => item.id === fullDbId)) {
-      const shortAppletId = appletId.split("-")[0];
-      let prettySlug = slug.charAt(0).toUpperCase() + slug.slice(1);
-      if (slug.toLowerCase().includes('remix')) {
-        prettySlug = 'EletroRefrigeração';
-      } else if (slug.toLowerCase().includes('gerenc')) {
-        prettySlug = 'Gerenciamento';
-      }
-      generatedDatabaseIds.push({
-        id: fullDbId,
-        label: `Banco ${prettySlug} (${shortAppletId})`
-      });
-    }
-  });
-});
-
-// Always include default database
-generatedDatabaseIds.push({ id: "(default)", label: "Banco Padrão (default)" });
-
-const databaseIds = generatedDatabaseIds;
-
-let isInitializedCandidateDbs = false;
-
-// Dynamically build and initialize all candidate connection combinations (Lazy Loading)
-export function initCandidateDbs(): CandidateDb[] {
-  if (isInitializedCandidateDbs) return candidateDbs;
-
-  projectConfigs.forEach((proj) => {
-    databaseIds.forEach((dbInfo) => {
-      try {
-        const appName = `app_${proj.key}_${dbInfo.id.replace(/[^a-zA-Z0-9]/g, "_")}`;
-        const firebaseAppInstance = initializeApp(proj.config, appName);
-        
-        const firestoreInstance = dbInfo.id === "(default)" 
-          ? initializeFirestore(firebaseAppInstance, {})
-          : initializeFirestore(firebaseAppInstance, {}, dbInfo.id);
-
-        candidateDbs.push({
-          id: `${proj.key}_${dbInfo.id.substring(0, 15)}`,
-          name: `${proj.name} - ${dbInfo.label}`,
-          projectId: proj.config.projectId,
-          databaseId: dbInfo.id,
-          instance: firestoreInstance
-        });
-      } catch (e) {
-        // Ignore failures for databases that are not provisioned in specific projects
-      }
-    });
-  });
-
-  isInitializedCandidateDbs = true;
-  return candidateDbs;
-}
-
-let legacyDbInstance: any = null;
-
-export function getLegacyDbInstance() {
-  if (!legacyDbInstance) {
-    const found = candidateDbs.find(c => c.databaseId === "ai-studio-remixremixgerenc-51728abf-2dfd-4094-b776-a56b6df68c75");
-    if (found) {
-      legacyDbInstance = found.instance;
-    } else {
-      const appNameLegacy = `legacy_fallback_custom_karst_bwjkk`;
-      const legacyApp = initializeApp(legacyConfig, appNameLegacy);
-      legacyDbInstance = initializeFirestore(legacyApp, {}, "ai-studio-remixremixgerenc-51728abf-2dfd-4094-b776-a56b6df68c75");
-    }
-  }
-  return legacyDbInstance;
-}
-
-export const legacyDb = getLegacyDbInstance();
 
 let authInstance: ReturnType<typeof getAuth> | null = null;
 export const getAuthInstance = () => {
@@ -226,6 +134,155 @@ export const getAuthInstance = () => {
   }
   return authInstance;
 };
+
+export const auth = getAuthInstance();
+
+let authInitialized = false;
+let authInitPromise: Promise<User> | null = null;
+
+export function isAuthInitialized(): boolean {
+  return authInitialized;
+}
+
+export async function ensureFirebaseAuth(): Promise<User> {
+  const authObj = getAuthInstance();
+
+  // 1. Check if authStateReady is supported (Firebase v10+)
+  if (typeof (authObj as any).authStateReady === 'function') {
+    try {
+      await (authObj as any).authStateReady();
+    } catch (err) {
+      console.warn('[AUTH] Warning waiting for authStateReady:', err);
+    }
+  }
+
+  // 2. If currentUser is present, verify/refresh token and return
+  if (authObj.currentUser) {
+    const user = authObj.currentUser;
+    try {
+      await user.getIdToken();
+    } catch (tErr) {
+      console.warn('[AUTH] Warning refreshing idToken:', tErr);
+    }
+    authInitialized = true;
+    return user;
+  }
+
+  // 3. Wait for session restoration via onAuthStateChanged
+  if (!authInitPromise) {
+    authInitPromise = new Promise<User>((resolve, reject) => {
+      let unsub: (() => void) | null = null;
+      let isDone = false;
+
+      const finish = async (user: User | null) => {
+        if (isDone) return;
+        isDone = true;
+        if (unsub) unsub();
+
+        if (user) {
+          try {
+            await user.getIdToken();
+          } catch (e) {}
+          authInitialized = true;
+          const providerId = user.providerData?.[0]?.providerId || 'google.com';
+          console.log(`[AUTH]\nSessão restaurada\nUID: ${user.uid}\nEMAIL: ${user.email || 'N/A'}\nProvider: ${providerId}`);
+          resolve(user);
+        } else {
+          console.log('[AUTH]\nNenhuma sessão encontrada. Autenticação pendente.');
+          reject(new Error('AUTH_REQUIRED: Autenticação do Firebase necessária.'));
+        }
+      };
+
+      if (authObj.currentUser) {
+        finish(authObj.currentUser);
+        return;
+      }
+
+      unsub = onAuthStateChanged(authObj, (user) => {
+        if (user) finish(user);
+      });
+
+      setTimeout(() => {
+        if (!isDone) {
+          finish(authObj.currentUser);
+        }
+      }, 3000);
+    });
+  }
+
+  try {
+    const user = await authInitPromise;
+    return user;
+  } catch (err) {
+    authInitPromise = null;
+    throw err;
+  }
+}
+
+export async function fetchFirebaseUserProfile(uid: string): Promise<any> {
+  if (!uid) return null;
+  try {
+    const userDocRef = doc(db, 'users', uid);
+    const snap = await originalGetDoc(userDocRef);
+    if (snap.exists()) {
+      const data = snap.data() || {};
+      return { uid, ...data };
+    }
+  } catch (err) {
+    console.warn(`[Firebase] fetchFirebaseUserProfile warn for ${uid}:`, err);
+  }
+  return { uid };
+}
+
+export async function loginUser(email: string, pass: string, attemptId?: string) {
+  const authObj = getAuthInstance();
+  const attId = attemptId || 'att_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  const nowTs = Date.now();
+  const rawStack = new Error().stack || '';
+  const stackSummary = rawStack.split('\n').slice(1, 4).map(s => s.trim()).join(' <- ');
+
+  console.warn(`[INSTRUMENTATION] [loginUser/signInWithEmailAndPassword] attemptId=${attId} email=${email} file=src/firebase/index.ts func=loginUser stack=${stackSummary}`);
+
+  window.dispatchEvent(new CustomEvent('probe_event', {
+    detail: {
+      event: 'FIREBASE_SIGNIN_START',
+      attemptId: attId,
+      email,
+      file: 'src/firebase/index.ts',
+      func: 'loginUser -> signInWithEmailAndPassword',
+      origin: 'loginUser',
+      stack: stackSummary,
+      timestamp: nowTs
+    }
+  }));
+
+  try {
+    const res = await signInWithEmailAndPassword(authObj, email, pass);
+    window.dispatchEvent(new CustomEvent('probe_event', {
+      detail: {
+        event: 'FIREBASE_SIGNIN_SUCCESS',
+        attemptId: attId,
+        email: res.user.email,
+        uid: res.user.uid,
+        timestamp: Date.now()
+      }
+    }));
+    return res;
+  } catch (error: any) {
+    window.dispatchEvent(new CustomEvent('probe_event', {
+      detail: {
+        event: 'FIREBASE_SIGNIN_ERROR',
+        attemptId: attId,
+        email,
+        timestamp: Date.now(),
+        errorName: error?.name,
+        errorCode: error?.code,
+        errorMessage: error?.message
+      }
+    }));
+    throw error;
+  }
+}
 
 export const provider = new GoogleAuthProvider();
 provider.setCustomParameters({
@@ -237,7 +294,25 @@ export const loginWithGoogle = async () => {
   try {
     const result = await signInWithPopup(auth, provider);
     return result.user;
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === 'auth/invalid-continue-uri' || error?.message?.includes('invalid-continue-uri')) {
+      throw new Error("O domínio ou URL de redirecionamento não está autorizada nas configurações do Firebase.");
+    }
+    if (error?.code === 'auth/unauthorized-domain' || error?.message?.includes('unauthorized-domain')) {
+      throw new Error("Este domínio ainda não está autorizado no Firebase Authentication.");
+    }
+    if (error?.code === 'auth/popup-blocked' || error?.message?.includes('popup-blocked')) {
+      throw new Error("O navegador bloqueou a janela de login. Permita pop-ups ou abra o aplicativo em uma nova guia.");
+    }
+    if (
+      error?.code === 'auth/popup-closed-by-user' || 
+      error?.code === 'auth/cancelled-popup-request' ||
+      error?.message?.includes('popup-closed-by-user') ||
+      error?.message?.includes('cancelled-popup-request')
+    ) {
+      console.warn("Janela de login Google fechada pelo usuário ou cancelada.");
+      return null;
+    }
     console.error("Erro no login com Google:", error);
     throw error;
   }
@@ -245,13 +320,13 @@ export const loginWithGoogle = async () => {
 
 export const googleSignIn = async () => {
   const auth = getAuthInstance();
-  const provider = new GoogleAuthProvider();
-  provider.addScope('https://www.googleapis.com/auth/contacts.readonly');
-  provider.setCustomParameters({
+  const providerInstance = new GoogleAuthProvider();
+  providerInstance.addScope('https://www.googleapis.com/auth/contacts.readonly');
+  providerInstance.setCustomParameters({
     prompt: 'select_account'
   });
   try {
-    const result = await signInWithPopup(auth, provider);
+    const result = await signInWithPopup(auth, providerInstance);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     const accessToken = credential?.accessToken || null;
     if (accessToken) {
@@ -261,7 +336,25 @@ export const googleSignIn = async () => {
       user: result.user,
       accessToken: accessToken
     };
-  } catch (error) {
+  } catch (error: any) {
+    if (error?.code === 'auth/invalid-continue-uri' || error?.message?.includes('invalid-continue-uri')) {
+      throw new Error("O domínio ou URL de redirecionamento não está autorizada nas configurações do Firebase.");
+    }
+    if (error?.code === 'auth/unauthorized-domain' || error?.message?.includes('unauthorized-domain')) {
+      throw new Error("Este domínio ainda não está autorizado no Firebase Authentication.");
+    }
+    if (error?.code === 'auth/popup-blocked' || error?.message?.includes('popup-blocked')) {
+      throw new Error("O navegador bloqueou a janela de login. Permita pop-ups ou abra o aplicativo em uma nova guia.");
+    }
+    if (
+      error?.code === 'auth/popup-closed-by-user' || 
+      error?.code === 'auth/cancelled-popup-request' ||
+      error?.message?.includes('popup-closed-by-user') ||
+      error?.message?.includes('cancelled-popup-request')
+    ) {
+      console.warn("Janela de login Google fechada pelo usuário ou cancelada.");
+      return null;
+    }
     console.error("Erro no login com Google:", error);
     throw error;
   }
@@ -288,9 +381,18 @@ export const initAuth = (
 };
 
 export const logout = async () => {
-  const auth = getAuthInstance();
+  const authObj = getAuthInstance();
   try {
-    await auth.signOut();
+    const user = authObj.currentUser;
+    if (user) {
+      try {
+        const { markOffline } = await import('../services/PresenceService');
+        await markOffline();
+      } catch (e) {
+        console.warn('[LOGOUT] Erro ao marcar presença offline:', e);
+      }
+    }
+    await authObj.signOut();
     localStorage.removeItem('google_access_token');
   } catch (error) {
     console.error("Erro ao deslogar:", error);
@@ -311,6 +413,17 @@ export function cleanForFirestore(obj: any): any {
   if (typeof obj === 'object') {
     if (obj instanceof Date) {
       return obj.toISOString();
+    }
+    // Preserve Firestore special types (Timestamp, FieldValue, DocumentReference, etc.)
+    if (
+      typeof obj.toDate === 'function' ||
+      (typeof obj.seconds === 'number' && typeof obj.nanoseconds === 'number') ||
+      obj.constructor?.name === 'FieldValue' ||
+      obj.constructor?.name === 'DocumentReference' ||
+      obj.constructor?.name === 'Timestamp' ||
+      '_delegate' in obj
+    ) {
+      return obj;
     }
     const cleaned: any = {};
     for (const key in obj) {

@@ -3,6 +3,7 @@ export { default as PlatformApp } from './PlatformApp';
 export { default as PlatformLayout } from './PlatformLayout';
 export { default as PlatformSidebar } from './PlatformSidebar';
 export { default as PlatformViewDispatcher } from './PlatformViewDispatcher';
+export { default as ProtectedPlatformRoute, PLATFORM_ROUTES } from './ProtectedPlatformRoute';
 
 export { default as SaasManagementCenter } from '../components/SaasManagementCenter';
 export { default as PlatformOperationsCenter } from '../components/PlatformOperationsCenter';

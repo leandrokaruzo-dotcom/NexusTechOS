@@ -12,7 +12,11 @@ import ExtensionMarketplaceCenter from '../components/ExtensionMarketplaceCenter
 import Reports from '../components/Reports';
 import APIIntegration from '../components/APIIntegration';
 import PlatformValidationSuite from '../components/PlatformValidationSuite';
+import PlatformBrandingCenter from '../components/PlatformBrandingCenter';
+import TechnicalLibraryView from '../components/TechnicalLibraryView';
+import PlatformKnowledgeManagementCenter from '../components/PlatformKnowledgeManagementCenter';
 import { DEFAULT_API_CONFIG } from '../utils/constants';
+import { PLATFORM_ROUTES } from './ProtectedPlatformRoute';
 
 export default function PlatformViewDispatcher() {
   const {
@@ -65,7 +69,20 @@ export default function PlatformViewDispatcher() {
   const activeTransactions = transactions.filter(t => !t.deleted);
   const currentCompany = companies.find(c => c.id === activeCompanyId) || companies[0];
 
+  if (!PLATFORM_ROUTES.has(currentView)) {
+    console.warn(`[PlatformViewDispatcher] Rota não-pertencente ao domínio Platform recebida: "${currentView}". Mantendo exibição no módulo Platform seguro sem resetar estado ou alterar Layout.`);
+  }
+
   switch (currentView) {
+    case 'saas_official_base':
+      return (
+        <PlatformKnowledgeManagementCenter
+          userRole="super_admin"
+          activeCompanyId={activeCompanyId}
+          companyName={currentCompany?.name || 'NexusTech Platform Core'}
+          onShowNotification={showNotification}
+        />
+      );
     case 'saas_center':
     case 'saas_plans':
       return (
@@ -222,6 +239,16 @@ export default function PlatformViewDispatcher() {
           viewMode={viewMode}
           isSupportMode={isSupportMode}
           onShowNotification={showNotification}
+        />
+      );
+    case 'saas_branding':
+      return (
+        <PlatformBrandingCenter
+          onShowNotification={showNotification}
+          onNavigate={(view) => {
+            setCurrentView(view);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
         />
       );
     default:

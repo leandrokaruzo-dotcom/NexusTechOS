@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Company, Client, Receipt, MessageAPIConfig, SendingLog, Employee, SparePart, Transaction, TechnicalVisit, RealCase } from '../types';
+import React, { useState, useEffect, useRef } from 'react';
+import { Company, Client, Receipt, MessageAPIConfig, SendingLog, Employee, SparePart, Transaction, TechnicalVisit, RealCase, UserRole } from '../types';
 import { 
   getStoredCompanies, saveCompanies, 
   getStoredClients, saveClients, 
@@ -20,20 +20,22 @@ import {
   getStoredSuperAdminAutoEnter, saveSuperAdminAutoEnter,
   runTenantDataMigration, runFirestoreGlobalToTenantMigration
 } from '../utils';
+import { PlatformBrand } from '../core/brand/PlatformBrand';
+import { TenantDataMigrationEngine } from '../services/TenantDataMigrationEngine';
 
 import { 
   db as defaultDb, 
-  candidateDbs, 
-  setDbInstance,
+  OFFICIAL_DATABASE_ID,
   activeConfig,
-  onAuthChange,
-  initCandidateDbs
+  onAuthChange
 } from '../firebase';
 
 import { ClientService } from '../services/ClientService';
 import { CompanyService } from '../services/CompanyService';
 import { EmployeeService } from '../services/EmployeeService';
 import { ReceiptService } from '../services/ReceiptService';
+import { UserAuthResolverService, ResolvedUserProfile } from '../services/UserAuthResolverService';
+import { authTrace } from '../utils/authTrace';
 import { CashFlowService } from '../services/CashFlowService';
 import { TechnicalVisitService } from '../services/TechnicalVisitService';
 import { PartsService } from '../services/PartsService';
@@ -50,6 +52,7 @@ import { useParts } from './useParts';
 import { useRealCases } from './useRealCases';
 
 import { detectDeviceInfo, normalizeImportedCompanies, normalizeImportedClients, normalizeImportedReceipts, normalizeImportedEmployees, normalizeImportedLogs, normalizeImportedSpareParts, normalizeImportedTransactions, normalizeImportedTechnicalVisits, parseRawImportData } from '../helpers/appHelpers';
+import { normalizeReceipt } from '../utils/serviceOrderNormalizer';
 import { CURRENT_APP_VERSION } from '../utils/changelog';
 
 export function useAppState() {
@@ -58,25 +61,14 @@ export function useAppState() {
   const [selectedTechnicalModel, setSelectedTechnicalModel] = useState<string | null>(null);
   const [pendingTechnicalDiagnosis, setPendingTechnicalDiagnosis] = useState<{ equipment: string; defect: string; diagnosis: string } | null>(null);
 
+  // Authenticated Profile State (BUILD 2.7 — Single source of truth from Firebase Auth/Firestore)
+  const [authProfile, setAuthProfile] = useState<ResolvedUserProfile | null>(null);
+  const [isAuthResolving, setIsAuthResolving] = useState<boolean>(true);
+  const [authResolutionError, setAuthResolutionError] = useState<string | null>(null);
+
   // Platform Core vs Tenant Environment States (Fase 63 & BUILD 1.0.0-005)
   const [viewMode, setViewMode] = useState<'platform_core' | 'tenant'>(() => {
-    const role = localStorage.getItem('multirecibo_user_role');
-    if (role === 'admin' || role === 'employee' || role === 'client' || role === 'tenant_admin' || role === 'manager' || role === 'technician' || role === 'attendant') {
-      return 'tenant';
-    }
-    // SUPER_ADMIN last environment auto-enter logic
-    const autoEnter = getStoredSuperAdminAutoEnter();
-    const lastEnv = getStoredSuperAdminLastEnv();
-    if (autoEnter && lastEnv) {
-      if (lastEnv.viewMode === 'tenant' && lastEnv.tenantId) {
-        const storedCompanies = getStoredCompanies();
-        if (storedCompanies.some(c => c.id === lastEnv.tenantId)) {
-          return 'tenant';
-        }
-      } else if (lastEnv.viewMode === 'platform_core') {
-        return 'platform_core';
-      }
-    }
+    // Platform Core is default on boot until Firebase Auth finishes resolution
     return 'platform_core';
   });
 
@@ -100,6 +92,7 @@ export function useAppState() {
 
   const [isSupportMode, setIsSupportMode] = useState<boolean>(false);
   const [supportTenantId, setSupportTenantId] = useState<string | null>(null);
+  const [isSuperAdminAuthModalOpen, setIsSuperAdminAuthModalOpen] = useState<boolean>(false);
 
   // Legacy Redirect States & Effects
   const [isLegacyRedirect, setIsLegacyRedirect] = useState<boolean>(false);
@@ -109,10 +102,25 @@ export function useAppState() {
   const [activeDb, setActiveDb] = useState(defaultDb);
   const db = activeDb;
 
-  // Theme state
+  // Theme state & document sync
   const [darkMode, setDarkMode] = useState<boolean>(() => {
-    return localStorage.getItem('multirecibo_dark_mode') === 'true';
+    if (typeof window === 'undefined') return false;
+    const stored = localStorage.getItem('multirecibo_dark_mode');
+    return stored === 'true';
   });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('multirecibo_dark_mode', String(darkMode));
+      if (darkMode) {
+        document.documentElement.classList.add('dark');
+        document.documentElement.setAttribute('data-theme', 'dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    }
+  }, [darkMode]);
 
   // Custom Toast Notification State
   const [notification, setNotification] = useState<{
@@ -145,6 +153,9 @@ export function useAppState() {
     handleDeleteCompany,
     handleActiveCompanyChange,
   } = useCompanies({ db, showNotification });
+
+  const [isCompaniesLoading, setIsCompaniesLoading] = useState<boolean>(true);
+  const [companiesError, setCompaniesError] = useState<string | null>(null);
 
   // Run initial data migration from legacy global keys to activeCompanyId keys once
   useEffect(() => {
@@ -253,6 +264,19 @@ export function useAppState() {
 
   // Changelog & Updates States
   const [showChangelogModal, setShowChangelogModal] = useState<boolean>(false);
+
+  // Synchronized state refs for callback access without triggering effect re-subscriptions
+  const userRoleRef = useRef(userRole);
+  useEffect(() => { userRoleRef.current = userRole; }, [userRole]);
+
+  const viewModeRef = useRef(viewMode);
+  useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+
+  const activeCompanyIdRef = useRef(activeCompanyId);
+  useEffect(() => { activeCompanyIdRef.current = activeCompanyId; }, [activeCompanyId]);
+
+  const isSupportModeRef = useRef(isSupportMode);
+  useEffect(() => { isSupportModeRef.current = isSupportMode; }, [isSupportMode]);
 
   // Beautiful Floating Alert for New Budgets
   const [newBudgetAlert, setNewBudgetAlert] = useState<{
@@ -395,18 +419,12 @@ export function useAppState() {
     }
   }, [userRole, viewMode, activeCompanyId]);
 
-  // Enforce SUPER_ADMIN vs common user environment restrictions
+  // Enforce environment selector flag for non super-admins without altering viewMode dynamically
   useEffect(() => {
-    if (userRole !== 'super_admin') {
-      if (viewMode === 'platform_core') {
-        setViewMode('tenant');
-        setCurrentView('dashboard');
-      }
-      if (showEnvironmentSelector) {
-        setShowEnvironmentSelector(false);
-      }
+    if (userRole !== 'super_admin' && showEnvironmentSelector) {
+      setShowEnvironmentSelector(false);
     }
-  }, [userRole, viewMode, showEnvironmentSelector]);
+  }, [userRole, showEnvironmentSelector]);
 
   // Enforce employee / technician / attendant navigation restriction
   useEffect(() => {
@@ -467,56 +485,136 @@ export function useAppState() {
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
   }, []);
 
-  // Firebase Auth sync -> ensure user employee document exists
+  // Firebase Auth sync -> automated identity resolution without fictitious generic fallbacks
   useEffect(() => {
-    const unsub = onAuthChange(async (user) => {
-      if (user && db && activeCompanyId) {
-        try {
-          const empDocSnap = await EmployeeService.getEmployee(db, activeCompanyId, user.uid);
-          if (!empDocSnap.exists()) {
-            const isEmailAdmin = user.email === 'admin@mmeletrorefrigeracao.com.br' || user.email === 'marcelo@mmeletrorefrigeracao.com.br';
-            const emailMatch = employees.find(e => e.email?.toLowerCase() === user.email?.toLowerCase());
-            
-            const newEmpData: Partial<Employee> = {
-              id: user.uid,
-              name: user.displayName || emailMatch?.name || (user.email ? user.email.split('@')[0] : 'Usuário Autenticado'),
-              email: user.email || '',
-              phone: user.phoneNumber || emailMatch?.phone || '',
-              role: emailMatch?.role || 'Administrador de Refrigeração',
-              companyId: activeCompanyId,
-              accessRole: isEmailAdmin ? 'admin' : 'employee',
-              createdAt: new Date().toISOString()
-            };
-            
-            await EmployeeService.add(db, activeCompanyId, newEmpData as Employee);
-            console.log("Criado documento de funcionário/admin automático para usuário autenticado:", user.uid);
-            
-            setEmployees(prev => {
-              if (!prev.some(e => e.id === user.uid)) {
-                const updated = [...prev, newEmpData as any];
-                saveEmployees(updated, activeCompanyId);
-                return updated;
-              }
-              return prev;
-            });
-          } else {
-            const data = empDocSnap.data() as Employee;
-            setEmployees(prev => {
-              if (!prev.some(e => e.id === user.uid)) {
-                const updated = [...prev, data];
-                saveEmployees(updated, activeCompanyId);
-                return updated;
-              }
-              return prev;
-            });
-          }
-        } catch (err) {
-          console.error("Erro ao garantir documento de funcionário admin para o auth:", err);
+    // Safety watchdog timer: guarantees isAuthResolving will NEVER block UI permanently
+    const watchdogTimer = setTimeout(() => {
+      setIsAuthResolving(prev => {
+        if (prev) {
+          console.warn("[AUTH SYNC WATCHDOG] Resolução de autenticação demorou mais de 2.5s. Liberando tela...");
+          return false;
         }
+        return false;
+      });
+    }, 2500);
+
+    const unsub = onAuthChange(async (user) => {
+      setIsAuthResolving(true);
+      if (user && db) {
+        try {
+          console.log("[AUTH SYNC] Firebase Auth acionado. Resolvendo identidade real em Firestore...", user.email);
+          const resolution = await UserAuthResolverService.resolveAuthProfile(user);
+
+          if (resolution.state === 'authenticated' && resolution.profile) {
+            const p = resolution.profile;
+            setAuthProfile(p);
+            setAuthResolutionError(null);
+
+            authTrace.logResolverOutput({
+              timestamp: new Date().toLocaleTimeString(),
+              role: p.role || '',
+              accessRole: p.accessRole,
+              loggedEmployeeId: p.employeeId || null,
+              adminId: p.adminId || null,
+              uid: p.uid || '',
+              email: p.email || ''
+            });
+
+            const isSuperAdminUser = Boolean(
+              p.isSuperAdmin === true || 
+              p.role === 'super_admin' || 
+              (user.email && (user.email.toLowerCase() === 'leandro.karuzo@gmail.com' || user.email.toLowerCase() === 'admin@mmeletrorefrigeracao.com.br'))
+            );
+
+            if (isSuperAdminUser) {
+              // REGRA 1 & REGRA 2: Platform Super Admin priority
+              handleUserRoleChange('super_admin');
+              
+              if (!isSupportModeRef.current) {
+                setViewMode('platform_core');
+                handleActiveCompanyChange('platform_global');
+                handleLoggedEmployeeIdChange('');
+              }
+            } else {
+              // REGRA 5: Normal Tenant User -> TenantLayout
+              const targetCompanyId = (p.companyId && p.companyId !== 'platform_global') ? p.companyId : 'comp-1';
+              
+              const resolvedRole = p.accessRole || p.role || 'admin';
+              const isAdmin = resolvedRole === 'admin' || resolvedRole === 'tenant_admin' || resolvedRole === 'super_admin';
+              handleUserRoleChange(resolvedRole as UserRole);
+              handleActiveCompanyChange(targetCompanyId);
+              setViewMode('tenant');
+
+              const empId = isAdmin ? '' : (p.employeeId || '');
+              handleLoggedEmployeeIdChange(empId);
+              if (empId) {
+                localStorage.setItem('multirecibo_logged_employee_id', empId);
+                localStorage.setItem(`multirecibo_logged_employee_id_${targetCompanyId}`, empId);
+              } else {
+                localStorage.removeItem('multirecibo_logged_employee_id');
+                localStorage.removeItem(`multirecibo_logged_employee_id_${targetCompanyId}`);
+              }
+              localStorage.setItem('multirecibo_user_role', resolvedRole);
+
+              // Update employees list in state for tenant with real profile data
+              setEmployees(prev => {
+                const targetId = empId || p.uid;
+                const exists = prev.some(e => e.id === targetId || (e.email && p.email && e.email.toLowerCase() === p.email.toLowerCase()));
+                if (!exists) {
+                  const newEmp: Employee = {
+                    id: targetId,
+                    name: p.name,
+                    email: p.email,
+                    phone: p.phone || '',
+                    role: p.cargo || 'Administrador',
+                    companyId: targetCompanyId,
+                    accessRole: (p.accessRole as any) || 'admin',
+                    lastAccess: p.lastAccess || new Date().toISOString(),
+                    createdAt: new Date().toISOString()
+                  };
+                  const updated = [...prev, newEmp];
+                  saveEmployees(updated, targetCompanyId);
+                  return updated;
+                } else {
+                  const updated = prev.map(e => {
+                    if (e.id === targetId || (e.email && p.email && e.email.toLowerCase() === p.email.toLowerCase())) {
+                      return {
+                        ...e,
+                        name: p.name,
+                        role: p.cargo || e.role,
+                        lastAccess: p.lastAccess || new Date().toISOString()
+                      };
+                    }
+                    return e;
+                  });
+                  saveEmployees(updated, targetCompanyId);
+                  return updated;
+                }
+              });
+            }
+          } else {
+            console.warn("[AUTH SYNC] Resolução de identidade pendente:", resolution.errorMessage);
+            setAuthProfile(null);
+            setAuthResolutionError(resolution.errorMessage || 'Usuário autenticado, mas sem vínculo ativo com uma empresa.');
+          }
+        } catch (err: any) {
+          console.error("Erro na resolução de identidade para o auth:", err);
+          setAuthProfile(null);
+          setAuthResolutionError(err?.message || 'Erro ao validar cadastro do funcionário no servidor.');
+        } finally {
+          setIsAuthResolving(false);
+        }
+      } else {
+        setAuthProfile(null);
+        setAuthResolutionError(null);
+        setIsAuthResolving(false);
       }
     });
-    return () => unsub();
-  }, [employees.length, activeCompanyId, db]);
+    return () => {
+      clearTimeout(watchdogTimer);
+      unsub();
+    };
+  }, [db]);
 
   // Auto clean trash bin scheduler (expired deleted documents > 30 days old)
   useEffect(() => {
@@ -565,14 +663,21 @@ export function useAppState() {
     return () => clearTimeout(timer);
   }, [receipts, technicalVisits, clients, db, activeCompanyId]);
 
-  // Title, Favicon & Manifest sync based on selected company metadata
+  // Title, Favicon & Manifest sync based on selected environment & company metadata
   useEffect(() => {
+    const brand = PlatformBrand.get();
     const activeCompany = companies.find(c => c.id === activeCompanyId) || companies[0];
-    const logo = (activeCompany && activeCompany.logoUrl) || "/logo.jpg";
-    const appName = "EletroRefrigeração";
-    const shortName = "EletroRefrigeração";
+    
+    const isPlatform = viewMode === 'platform_core';
+    const appName = isPlatform 
+      ? brand.name 
+      : (activeCompany ? (activeCompany.tradeName || activeCompany.name) : brand.name);
+    
+    const logo = isPlatform 
+      ? brand.faviconUrl 
+      : ((activeCompany && activeCompany.logoUrl) || brand.faviconUrl);
 
-    document.title = appName;
+    document.title = isPlatform ? `${brand.name} — ${brand.tagline}` : `${appName} | ${brand.name}`;
 
     let appleTitleMeta: HTMLMetaElement | null = document.querySelector("meta[name='apple-mobile-web-app-title']");
     if (!appleTitleMeta) {
@@ -592,15 +697,23 @@ export function useAppState() {
       elements.forEach(el => el.parentNode?.removeChild(el));
     });
 
+    const getMimeType = (url: string) => {
+      if (url.includes('.svg') || url.startsWith('data:image/svg')) return 'image/svg+xml';
+      if (url.includes('.png') || url.startsWith('data:image/png')) return 'image/png';
+      return 'image/jpeg';
+    };
+
+    const mimeType = getMimeType(logo);
+
     const favIcon = document.createElement('link');
     favIcon.rel = 'icon';
-    favIcon.type = logo.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
+    favIcon.type = mimeType;
     favIcon.href = logo;
     document.head.appendChild(favIcon);
 
     const shortcutIcon = document.createElement('link');
     shortcutIcon.rel = 'shortcut icon';
-    shortcutIcon.type = logo.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
+    shortcutIcon.type = mimeType;
     shortcutIcon.href = logo;
     document.head.appendChild(shortcutIcon);
 
@@ -611,9 +724,11 @@ export function useAppState() {
 
     if (typeof window !== 'undefined' && 'caches' in window) {
       const dynamicManifest = {
-        short_name: shortName,
+        short_name: appName,
         name: appName,
-        description: activeCompany ? `Sistema de recibos e ordens de serviço (OS) para ${activeCompany.name}` : "Sistema de recibos e ordens de serviço (OS) EletroRefrigeração",
+        description: isPlatform
+          ? brand.description
+          : (activeCompany ? `Sistema de ordens de serviço (OS) para ${activeCompany.name}` : brand.description),
         icons: [
           {
             src: logo,
@@ -662,6 +777,94 @@ export function useAppState() {
     }
   }, []);
 
+  // Dedicated reactive subscription for Companies with stable scope handling
+  const isSuperAdminScope = viewMode === 'platform_core' || userRole === 'super_admin';
+  const companySubscriptionScope = isSuperAdminScope ? 'platform' : `tenant:${activeCompanyId || ''}`;
+
+  useEffect(() => {
+    if (!db) return;
+    let active = true;
+    setIsCompaniesLoading(true);
+    setCompaniesError(null);
+
+    const isSuperAdmin = companySubscriptionScope === 'platform';
+    const targetTenantId = activeCompanyId || 'comp-1';
+
+    console.log(`[COMPANIES LOAD] start`);
+    console.log(`[COMPANIES LOAD] auth uid: ${authProfile?.uid || 'resolving'}`);
+    console.log(`[COMPANIES LOAD] role: ${userRole}`);
+    console.log(`[COMPANIES LOAD] viewMode: ${viewMode}`);
+    console.log(`[COMPANIES LOAD] subscriptionScope: ${companySubscriptionScope}`);
+    console.log(`[COMPANIES LOAD] collection: ${isSuperAdmin ? 'companies (all)' : `companies/${targetTenantId}`}`);
+
+    const unsub = CompanyService.subscribe(
+      db,
+      isSuperAdmin,
+      targetTenantId,
+      (list, metadata) => {
+        if (!active) return;
+        const fromCache = !!metadata?.fromCache;
+
+        console.log(`[COMPANIES LOAD] raw count: ${list.length}, fromCache: ${fromCache}`);
+
+        // Proteção contra snapshot transitório de cache vazio
+        if (fromCache && list.length === 0) {
+          console.log('[COMPANIES LOAD] Snapshot transitório de cache vazio ignorado para preservar estado.');
+          return;
+        }
+
+        setIsCompaniesLoading(false);
+        setCompaniesError(null);
+        setCloudConnectionStatus('online');
+
+        if (isSuperAdmin) {
+          setCompanies(list);
+          saveCompanies(list);
+          console.log(`[COMPANIES LOAD] after normalization: ${list.length}`);
+          console.log(`[COMPANIES LOAD] after permission filter (SuperAdmin global): ${list.length}`);
+          console.log(`[COMPANIES LOAD] final count: ${list.length}`);
+
+          const storedId = getActiveCompanyId();
+          const currentActiveId = activeCompanyId || storedId;
+
+          if (!currentActiveId && list.length > 0) {
+            const defaultId = list[0]?.id || '';
+            if (defaultId) {
+              setActiveCompanyIdState(defaultId);
+              setActiveCompanyId(defaultId);
+            }
+          }
+        } else if (list.length > 0) {
+          const updatedTenantComp = list[0];
+          setCompanies((prev) => {
+            const existing = prev.filter(c => c.id !== updatedTenantComp.id);
+            const nextComps = [updatedTenantComp, ...existing];
+            saveCompanies(nextComps);
+            return nextComps;
+          });
+          console.log(`[COMPANIES LOAD] final count (Tenant updated): ${list.length}`);
+        }
+      },
+      (err) => {
+        if (!active) return;
+        console.warn("[COMPANIES LOAD] Erro ao ouvir empresas:", err);
+        setIsCompaniesLoading(false);
+        setCompaniesError(err?.message || 'Erro ao carregar empresas');
+        // NÃO executar setCompanies([]) para não mascarar erro como lista vazia
+      }
+    );
+
+    return () => {
+      active = false;
+      console.log(`[COMPANIES LOAD] Cancelando subscrição anterior de companies - scope: ${companySubscriptionScope}`);
+      try {
+        unsub();
+      } catch (e) {
+        console.error("[COMPANIES LOAD] Erro ao cancelar subscrição de empresas:", e);
+      }
+    };
+  }, [db, companySubscriptionScope, activeCompanyId, userRole, viewMode, authProfile?.uid]);
+
   // Main real-time Firestore database listener subscriptions
   useEffect(() => {
     let active = true;
@@ -673,36 +876,13 @@ export function useAppState() {
         try {
           await SettingsService.testWrite(db, Date.now());
           isWritable = true;
-          console.log("Banco de dados ativo padrão está totalmente disponível para gravação.");
+          console.log("Banco de dados oficial está totalmente disponível para gravação.");
           if (active) setCloudConnectionStatus('online');
         } catch (writeErr) {
-          console.warn("Banco de dados ativo padrão NÃO é gravável (permissão negada ou não configurado):", writeErr);
-        }
-
-        const hasManuallySelected = typeof window !== 'undefined' && !!localStorage.getItem('selected_firestore_database_id');
-        if (!isWritable && !hasManuallySelected) {
-          console.log("Procurando por um banco de dados candidato que aceite gravações...");
-          let foundWritable = null;
-          for (const cand of candidateDbs) {
-            try {
-              await SettingsService.testWrite(cand.instance, Date.now());
-              console.log(`Candidato gravável encontrado: ${cand.name}!`);
-              foundWritable = cand;
-              break;
-            } catch (candErr) {
-              console.warn(`Candidato ${cand.name} não aceita gravações:`, candErr);
-            }
-          }
-
-          if (foundWritable) {
-            console.log(`Redirecionando banco ativo global para: ${foundWritable.name}`);
-            setDbInstance(foundWritable.instance);
-            setActiveDb(foundWritable.instance);
-            if (active) setCloudConnectionStatus('online');
-          } else {
-            console.error("Nenhum servidor de banco de dados gravável foi detectado!");
-            if (active) setCloudConnectionStatus('offline');
-          }
+          console.warn("Banco de dados oficial teste de escrita falhou (permanece no banco oficial):", writeErr);
+          console.log('[DATABASE] Troca de banco bloqueada. Produção utiliza apenas o banco oficial.');
+          console.log('[DATABASE] Tentativa de alteração de Database ID ignorada.');
+          if (active) setCloudConnectionStatus('offline');
         }
 
         const currentTenantId = activeCompanyId || 'comp-1';
@@ -759,10 +939,18 @@ export function useAppState() {
 
           // Trigger Firestore migration from legacy global collections to tenant comp-1
           await runFirestoreGlobalToTenantMigration(db);
+          await TenantDataMigrationEngine.executeMMControlledMigration(db);
+          await TenantDataMigrationEngine.executeAmaralControlledRestoration(db);
         }
       } catch (e: any) {
-        console.error("Erro durante sincronização/migração para o Firestore:", e);
-        showNotification('Operando em modo offline. Dados salvos localmente.', 'success');
+        const isQuota = e?.message?.includes('Quota limit exceeded') || e?.message?.includes('Quota exceeded') || e?.toString()?.includes('Quota');
+        if (isQuota) {
+          console.warn("Cota do Firestore atingida/excedida. Operando com armazenamento local (IndexedDB/localStorage):", e?.message || e);
+          showNotification('Operando em modo offline (Cota do Firestore excedida). Dados mantidos no armazenamento local.', 'success');
+        } else {
+          console.error("Erro durante sincronização/migração para o Firestore:", e);
+          showNotification('Operando em modo offline. Dados salvos localmente.', 'success');
+        }
         if (active) {
           setCloudConnectionStatus('offline');
         }
@@ -777,28 +965,6 @@ export function useAppState() {
       const currentTenantId = activeCompanyId || 'comp-1';
 
       try {
-        const unsubCompanies = CompanyService.subscribe(db, (list) => {
-          let companiesList = [...list];
-
-          if (active) {
-            setCloudConnectionStatus('online');
-            setCompanies(companiesList);
-            saveCompanies(companiesList);
-            
-            if (!activeCompanyId || !companiesList.some(c => c.id === activeCompanyId)) {
-              const defaultId = companiesList[0]?.id || '';
-              setActiveCompanyIdState(defaultId);
-              setActiveCompanyId(defaultId);
-            }
-          }
-        }, (error) => {
-          console.warn("Erro ao ouvir a coleção 'companies':", error);
-          if (active) {
-            setCloudConnectionStatus('offline');
-          }
-        });
-        unsubscribes.push(unsubCompanies);
-
         const unsubClients = ClientService.subscribe(db, currentTenantId, (list) => {
           if (active) {
             setClients(list);
@@ -823,13 +989,13 @@ export function useAppState() {
         const unsubReceipts = ReceiptService.subscribe(db, currentTenantId, (snapshot: any) => {
           const list: Receipt[] = [];
           snapshot.forEach((docSnap: any) => {
-            list.push(docSnap.data() as Receipt);
+            list.push(normalizeReceipt(docSnap.data(), currentTenantId));
           });
           const sorted = list.sort((a, b) => new Date(b.createdAt || b.date).getTime() - new Date(a.createdAt || a.date).getTime());
           
           snapshot.docChanges().forEach((change: any) => {
             if (change.type === "added") {
-              const rec = change.doc.data() as Receipt;
+              const rec = normalizeReceipt(change.doc.data(), currentTenantId);
               if (rec.type === 'budget') {
                 const createdAtStr = rec.createdAt || rec.date;
                 if (createdAtStr) {
@@ -912,17 +1078,6 @@ export function useAppState() {
           console.warn("Erro ao ouvir o documento 'apiConfig':", error);
         });
         unsubscribes.push(unsubConfig);
-
-        const unsubActiveCompany = SettingsService.subscribeActiveCompany(db, (data) => {
-          if (active) {
-            const id = data?.id || '';
-            setActiveCompanyIdState(id);
-            setActiveCompanyId(id);
-          }
-        }, (error) => {
-          console.warn("Erro ao ouvir o documento 'activeCompany':", error);
-        });
-        unsubscribes.push(unsubActiveCompany);
 
         const unsubLogs = SettingsService.subscribeLogs(db, currentTenantId, (snapshot: any) => {
           const list: SendingLog[] = [];
@@ -1165,18 +1320,10 @@ export function useAppState() {
     try {
       showNotification(`Restaurando dados do banco "${candResult.name}"...`, 'success');
       console.log(`Iniciando restauração manual a partir de "${candResult.name}"`, candResult);
+      console.log('[DATABASE] Troca de banco bloqueada. Produção utiliza apenas o banco oficial.');
+      console.log('[DATABASE] Tentativa de alteração de Database ID ignorada.');
       
       const { companies: cComps, clients: cClients, receipts: cReceipts, employees: cEmployees, logs: cLogs, spare_parts: cSpare, transactions: cTx } = candResult.data;
-
-      localStorage.setItem('selected_firestore_database_id', candResult.databaseId);
-      localStorage.setItem('selected_firestore_project_id', candResult.projectId);
-
-      const matchingCand = candidateDbs.find((c: any) => c.id === candResult.id);
-      if (matchingCand) {
-        console.log(`Switching active database connection to selected candidate: ${matchingCand.name}`);
-        setDbInstance(matchingCand.instance);
-        setActiveDb(matchingCand.instance);
-      }
 
       const tenantId = activeCompanyId || 'comp-1';
 
@@ -1202,9 +1349,9 @@ export function useAppState() {
         setActiveCompanyIdState(mmComp.id);
       }
 
-      showNotification(`Sucesso! Banco de dados ativo alterado para "${candResult.name}". ${cComps.length} empresas, ${cClients.length} clientes e ${cReceipts.length} recibos/OS foram restabelecidos e sincronizados!`, 'success');
+      showNotification(`Sucesso! Dados restabelecidos e sincronizados no banco oficial!`, 'success');
     } catch (err: any) {
-      console.error('Erro ao restaurar dados do candidato:', err);
+      console.error('Erro ao restaurar dados:', err);
       showNotification(`Falha na restauração: ${err.message || err}`, 'error');
     }
   };
@@ -1243,11 +1390,19 @@ export function useAppState() {
 
   const handleManualDeepScanRecovery = async (customProjectId?: string, customDatabaseId?: string) => {
     try {
-      showNotification('Iniciando varredura profunda nos servidores de banco de dados. Por favor, aguarde...', 'success');
-      console.log("Iniciando varredura profunda manual...", { customProjectId, customDatabaseId });
+      showNotification('Iniciando varredura no servidor de banco de dados oficial. Por favor, aguarde...', 'success');
+      console.log("Iniciando varredura no banco oficial...", { customProjectId, customDatabaseId });
+      console.log('[DATABASE] Troca de banco bloqueada. Produção utiliza apenas o banco oficial.');
 
-      const targets = initCandidateDbs();
-      let scanTargets = [...targets];
+      let scanTargets: any[] = [
+        {
+          id: 'official',
+          name: 'Banco Oficial EletroRefrigeração',
+          projectId: activeConfig.projectId,
+          databaseId: OFFICIAL_DATABASE_ID,
+          instance: db
+        }
+      ];
 
       if (customProjectId && customDatabaseId) {
         try {
@@ -1280,27 +1435,7 @@ export function useAppState() {
         await SettingsService.testWrite(db, Date.now());
         isWritable = true;
       } catch (e) {
-        console.warn("Active database not writable during manual recovery check, finding a writable one...", e);
-      }
-
-      if (!isWritable) {
-        let foundWritable = null;
-        for (const cand of scanTargets) {
-          try {
-            await SettingsService.testWrite(cand.instance, Date.now());
-            foundWritable = cand;
-            break;
-          } catch (candErr) {
-            console.warn(`Candidate ${cand.name} not writable during recovery:`, candErr);
-          }
-        }
-        if (foundWritable) {
-          console.log(`Setting db instance to writable: ${foundWritable.name}`);
-          setDbInstance(foundWritable.instance);
-          setActiveDb(foundWritable.instance);
-        } else {
-          console.warn("Nenhum servidor de banco de dados gravável foi encontrado. Apenas leituras serão possíveis.");
-        }
+        console.warn("Banco oficial não está gravável no momento:", e);
       }
 
       const results: any[] = [];
@@ -1659,7 +1794,7 @@ export function useAppState() {
     saveReceipts(updatedRecs, tenantId);
 
     const newlyClosedTxs = updatedTxs.filter(tx => tx.closureId === closureId);
-    const newlyClosedRecs = updatedRecs.filter(r => r.closureId === closureId);
+    const newlyClosedRecs = updatedRecs.filter(r => r.closureId === closureId || (r.partialPayments && r.partialPayments.some(p => p.closureId === closureId)));
 
     Promise.all([
       ...newlyClosedTxs.map(tx => CashFlowService.update(db, tenantId, tx)),
@@ -1671,13 +1806,16 @@ export function useAppState() {
 
   const exitTenant = () => {
     if (userRole !== 'super_admin') {
-      console.warn('exitTenant bloqueado: apenas SUPER_ADMIN tem permissão para retornar ao Platform Core.');
+      console.warn('exitTenant chamado por não-SuperAdmin. Abrindo modal de autenticação SuperAdmin...');
+      setIsSuperAdminAuthModalOpen(true);
       return;
     }
 
     // 1. Limpar suporte e ID do tenant ativo
     setIsSupportMode(false);
     setSupportTenantId(null);
+    handleLoggedEmployeeIdChange('');
+    handleActiveCompanyChange('platform_global');
 
     // 2. Restaurar o modo Platform Core e a tela de empresas
     setViewMode('platform_core');
@@ -1727,8 +1865,12 @@ export function useAppState() {
   };
 
   return {
+    authProfile, setAuthProfile,
+    isAuthResolving,
+    authResolutionError,
     viewMode, setViewMode,
     showEnvironmentSelector, setShowEnvironmentSelector,
+    isSuperAdminAuthModalOpen, setIsSuperAdminAuthModalOpen,
     handleSwitchEnvironment,
     isSupportMode,
     supportTenantId,
@@ -1745,6 +1887,8 @@ export function useAppState() {
     userRole, handleUserRoleChange,
     loggedEmployeeId, handleLoggedEmployeeIdChange,
     companies, setCompanies,
+    isCompaniesLoading,
+    companiesError,
     clients, setClients,
     receipts, setReceipts,
     employees, setEmployees,

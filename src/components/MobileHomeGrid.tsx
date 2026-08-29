@@ -28,6 +28,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { Company, Client, Receipt, Employee } from '../types';
+import { getCompanyLogoUrl } from '../helpers/appHelpers';
 
 interface MobileHomeGridProps {
   onNavigate: (view: string) => void;
@@ -59,122 +60,43 @@ export const MobileHomeGrid: React.FC<MobileHomeGridProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'atendimento' | 'financeiro' | 'tecnico' | 'admin'>('all');
   const [searchFilter, setSearchFilter] = useState('');
 
-  // Define All Grid Cards with Categories, Icons and Sky/Cyan Visual Styling
+  // Define All Grid Cards with Priority Ordering & Enterprise Minimalist Styling
   const allCards = [
-    // ATENDIMENTO
+    // 1. NOVA ORDEM DE SERVIÇO (Padrão e Acesso Rápido)
     {
       id: 'budgets',
       label: 'Ordens de Serviço',
       category: 'atendimento',
       icon: ClipboardList,
       badge: pendingBudgetsCount > 0 ? `${pendingBudgetsCount} PEND` : 'OS',
-      badgeColor: 'bg-sky-500 text-slate-950',
-      color: 'from-sky-500/20 to-cyan-500/10 border-sky-500/30 text-sky-400',
+      badgeColor: 'bg-sky-500 text-slate-950 font-bold',
+      color: 'from-sky-500/20 to-sky-600/10 border-sky-500/40 text-sky-400',
       adminOnly: false,
-      desc: 'Abertura, laudos e orçamentos'
+      desc: 'Nova OS, laudos, fotos e orçamentos'
     },
-    {
-      id: 'technical_visits',
-      label: 'Visitas Técnicas',
-      category: 'atendimento',
-      icon: Calendar,
-      badge: 'Agendas',
-      badgeColor: 'bg-cyan-500/30 text-cyan-300',
-      color: 'from-cyan-500/20 to-blue-500/10 border-cyan-500/30 text-cyan-400',
-      adminOnly: false,
-      desc: 'Agenda de chamados no campo'
-    },
+    // 2. CLIENTES
     {
       id: 'clients',
       label: 'Clientes',
       category: 'atendimento',
       icon: Users,
       badge: `${clientsCount}`,
-      badgeColor: 'bg-indigo-500/30 text-indigo-300',
+      badgeColor: 'bg-indigo-500/30 text-indigo-300 font-bold',
       color: 'from-indigo-500/20 to-sky-500/10 border-indigo-500/30 text-indigo-400',
       adminOnly: false,
-      desc: 'Base de dados e históricos'
+      desc: 'Cadastro e consulta de clientes'
     },
-    {
-      id: 'receipts',
-      label: 'Emissão de Recibos',
-      category: 'atendimento',
-      icon: FileText,
-      badge: `${receiptsCount}`,
-      badgeColor: 'bg-emerald-500/30 text-emerald-300',
-      color: 'from-emerald-500/20 to-teal-500/10 border-emerald-500/30 text-emerald-400',
-      adminOnly: true,
-      desc: 'Comprovantes e quitações'
-    },
+    // 3. EQUIPAMENTOS (Gerador de Etiquetas & Peças)
     {
       id: 'label_generator',
-      label: 'Gerador Etiquetas',
-      category: 'atendimento',
+      label: 'Etiquetas QR Code',
+      category: 'tecnico',
       icon: Tag,
       badge: 'QR Code',
-      badgeColor: 'bg-sky-500/30 text-sky-300',
-      color: 'from-sky-500/20 to-indigo-500/10 border-sky-500/30 text-sky-400',
+      badgeColor: 'bg-cyan-500/30 text-cyan-300 font-bold',
+      color: 'from-cyan-500/20 to-sky-500/10 border-cyan-500/30 text-cyan-400',
       adminOnly: false,
       desc: 'Identificação de equipamentos'
-    },
-
-    // FINANCEIRO
-    {
-      id: 'cash_flow',
-      label: 'Fluxo de Caixa',
-      category: 'financeiro',
-      icon: DollarSign,
-      badge: 'DRE',
-      badgeColor: 'bg-emerald-500 text-slate-950 font-black',
-      color: 'from-emerald-500/20 to-sky-500/10 border-emerald-500/30 text-emerald-400',
-      adminOnly: true,
-      desc: 'Entradas, saídas e conciliação'
-    },
-    {
-      id: 'reports',
-      label: 'Relatórios BI',
-      category: 'financeiro',
-      icon: TrendingUp,
-      badge: 'Gráficos',
-      badgeColor: 'bg-sky-500/30 text-sky-300',
-      color: 'from-sky-500/20 to-blue-500/10 border-sky-500/30 text-sky-400',
-      adminOnly: true,
-      desc: 'Métricas de desempenho'
-    },
-    {
-      id: 'used_sales',
-      label: 'Vendas Usados',
-      category: 'financeiro',
-      icon: Package,
-      badge: 'Seminovos',
-      badgeColor: 'bg-amber-500/30 text-amber-300',
-      color: 'from-amber-500/20 to-sky-500/10 border-amber-500/30 text-amber-400',
-      adminOnly: true,
-      desc: 'Catálogo de aparelhos revisados'
-    },
-
-    // TÉCNICO & IA
-    {
-      id: 'technical_library',
-      label: 'Biblioteca Técnica',
-      category: 'tecnico',
-      icon: BookOpen,
-      badge: 'Acervo RAG',
-      badgeColor: 'bg-emerald-500/30 text-emerald-300',
-      color: 'from-emerald-500/30 to-indigo-500/20 border-emerald-400/50 text-emerald-300',
-      adminOnly: false,
-      desc: 'Manuais, esquemas e IA isolada por Tenant'
-    },
-    {
-      id: 'appliance_expert',
-      label: 'Especialista IA',
-      category: 'tecnico',
-      icon: Sparkles,
-      badge: 'Gemini',
-      badgeColor: 'bg-sky-400 text-slate-950 font-black animate-pulse',
-      color: 'from-sky-500/30 to-indigo-500/20 border-sky-400/50 text-sky-300',
-      adminOnly: false,
-      desc: 'Diagnóstico inteligente de defeitos'
     },
     {
       id: 'spare_parts',
@@ -182,34 +104,114 @@ export const MobileHomeGrid: React.FC<MobileHomeGridProps> = ({
       category: 'tecnico',
       icon: Wrench,
       badge: 'Estoque',
-      badgeColor: 'bg-cyan-500/30 text-cyan-300',
-      color: 'from-cyan-500/20 to-sky-500/10 border-cyan-500/30 text-cyan-400',
+      badgeColor: 'bg-slate-700 text-slate-200 font-bold',
+      color: 'from-slate-800/80 to-slate-900/80 border-slate-700 text-slate-300',
       adminOnly: true,
-      desc: 'Peças e insumos técnicos'
+      desc: 'Peças e insumos em estoque'
     },
-
+    // 4. BIBLIOTECA TÉCNICA (DESTAQUE PRINCIPAL OPERACIONAL)
+    {
+      id: 'technical_library',
+      label: 'Biblioteca Técnica',
+      category: 'tecnico',
+      icon: BookOpen,
+      badge: 'PRINCIPAL',
+      badgeColor: 'bg-emerald-500 text-slate-950 font-black tracking-wide',
+      color: 'from-emerald-500/30 to-teal-500/20 border-emerald-400/60 text-emerald-300 shadow-lg shadow-emerald-500/10',
+      adminOnly: false,
+      desc: 'Pesquisa rápida: Manuais, Esquemas, Código de Erro e PDF'
+    },
+    // 5. IA ESPECIALISTA
+    {
+      id: 'appliance_expert',
+      label: 'IA Especialista',
+      category: 'tecnico',
+      icon: Sparkles,
+      badge: 'Gemini AI',
+      badgeColor: 'bg-sky-400 text-slate-950 font-black',
+      color: 'from-sky-500/30 to-indigo-500/20 border-sky-400/50 text-sky-300',
+      adminOnly: false,
+      desc: 'Diagnóstico inteligente com IA'
+    },
+    // 6. AGENDA & VISITAS TÉCNICAS
+    {
+      id: 'technical_visits',
+      label: 'Agenda de Visitas',
+      category: 'atendimento',
+      icon: Calendar,
+      badge: 'Agendas',
+      badgeColor: 'bg-cyan-500/30 text-cyan-300 font-bold',
+      color: 'from-cyan-500/20 to-blue-500/10 border-cyan-500/30 text-cyan-400',
+      adminOnly: false,
+      desc: 'Chamados externos e garantias'
+    },
+    // 7. FINANCEIRO (Fluxo de Caixa & Recibos)
+    {
+      id: 'cash_flow',
+      label: 'Fluxo de Caixa',
+      category: 'financeiro',
+      icon: DollarSign,
+      badge: 'Caixa',
+      badgeColor: 'bg-emerald-500/30 text-emerald-300 font-bold',
+      color: 'from-emerald-500/20 to-sky-500/10 border-emerald-500/30 text-emerald-400',
+      adminOnly: true,
+      desc: 'Entradas, saídas e movimentações'
+    },
+    {
+      id: 'receipts',
+      label: 'Recibos & Pagamentos',
+      category: 'financeiro',
+      icon: FileText,
+      badge: `${receiptsCount}`,
+      badgeColor: 'bg-indigo-500/30 text-indigo-300 font-bold',
+      color: 'from-indigo-500/20 to-slate-800/80 border-indigo-500/30 text-indigo-400',
+      adminOnly: true,
+      desc: 'Emissão e quitação de recibos'
+    },
+    {
+      id: 'reports',
+      label: 'Relatórios Operacionais',
+      category: 'financeiro',
+      icon: TrendingUp,
+      badge: 'DRE',
+      badgeColor: 'bg-slate-700 text-slate-300 font-bold',
+      color: 'from-slate-800/80 to-slate-900/80 border-slate-700 text-slate-300',
+      adminOnly: true,
+      desc: 'Indicadores de faturamento'
+    },
+    {
+      id: 'used_sales',
+      label: 'Vendas Usados',
+      category: 'financeiro',
+      icon: Package,
+      badge: 'Seminovos',
+      badgeColor: 'bg-amber-500/30 text-amber-300 font-bold',
+      color: 'from-amber-500/20 to-slate-800/80 border-amber-500/30 text-amber-400',
+      adminOnly: true,
+      desc: 'Aparelhos revisados e seminovos'
+    },
     // ADMINISTRAÇÃO & CONFIGURAÇÕES
     {
       id: 'companies',
       label: 'Minha Empresa',
       category: 'admin',
       icon: Building2,
-      badge: 'Dados',
-      badgeColor: 'bg-indigo-500/30 text-indigo-300',
-      color: 'from-indigo-500/20 to-sky-500/10 border-indigo-500/30 text-indigo-300',
+      badge: 'Config',
+      badgeColor: 'bg-slate-700 text-slate-300 font-bold',
+      color: 'from-slate-800/80 to-slate-900/80 border-slate-700 text-slate-300',
       adminOnly: true,
-      desc: 'Dados e logotipo da empresa'
+      desc: 'Dados da empresa e logotipo'
     },
     {
       id: 'employees',
-      label: 'Funcionários',
+      label: 'Usuários & Equipe',
       category: 'admin',
       icon: Briefcase,
       badge: 'Equipe',
-      badgeColor: 'bg-sky-500/30 text-sky-300',
-      color: 'from-sky-500/20 to-indigo-500/10 border-sky-500/30 text-sky-400',
+      badgeColor: 'bg-slate-700 text-slate-300 font-bold',
+      color: 'from-slate-800/80 to-slate-900/80 border-slate-700 text-slate-300',
       adminOnly: true,
-      desc: 'Técnicos e permissões'
+      desc: 'Técnicos e acessos do sistema'
     }
   ];
 
@@ -235,10 +237,10 @@ export const MobileHomeGrid: React.FC<MobileHomeGridProps> = ({
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-sky-500 to-cyan-400 p-0.5 shadow-lg shadow-sky-500/20 shrink-0">
               <img
-                src={activeCompany?.logoUrl || "/logo.jpg"}
-                alt={activeCompany?.name || "EletroRefrigeração"}
+                src={getCompanyLogoUrl(activeCompany)}
+                alt={activeCompany?.tradeName || activeCompany?.name || "Empresa"}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover rounded-[14px] bg-slate-900"
+                className="w-full h-full object-contain rounded-[14px] bg-slate-900 p-0.5"
               />
             </div>
 
@@ -250,7 +252,7 @@ export const MobileHomeGrid: React.FC<MobileHomeGridProps> = ({
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               </div>
               <h2 className="text-base font-black text-white tracking-tight leading-tight">
-                Painel do Técnico
+                {userRole === 'admin' ? 'Painel Administrativo' : 'Painel do Técnico'}
               </h2>
             </div>
           </div>
@@ -344,14 +346,14 @@ export const MobileHomeGrid: React.FC<MobileHomeGridProps> = ({
         <div className="flex items-center justify-between px-1">
           <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
             <Smartphone className="w-3.5 h-3.5 text-sky-400" />
-            Menu em Grid (3x4)
+            Central de Trabalho
           </span>
           <span className="text-[10px] font-mono text-sky-400 font-bold">
             {filteredCards.length} Módulos Ativos
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 min-[370px]:grid-cols-3 gap-2.5 min-[370px]:gap-3">
           {filteredCards.map(card => {
             const IconComponent = card.icon;
             const isCurrent = currentView === card.id;
@@ -361,7 +363,7 @@ export const MobileHomeGrid: React.FC<MobileHomeGridProps> = ({
                 key={card.id}
                 id={`grid-card-${card.id}`}
                 onClick={() => onNavigate(card.id)}
-                className={`relative flex flex-col items-center justify-between p-3.5 rounded-2xl border transition-all duration-200 active:scale-95 text-center min-h-[110px] bg-gradient-to-b ${card.color} ${
+                className={`relative flex flex-col items-center justify-between p-3 min-[370px]:p-3.5 rounded-2xl border transition-all duration-200 active:scale-95 text-center min-h-[110px] bg-gradient-to-b ${card.color} ${
                   isCurrent
                     ? 'ring-2 ring-sky-400 border-sky-400 shadow-lg shadow-sky-500/25 bg-slate-900'
                     : 'bg-slate-950/90 border-slate-800/90 hover:border-slate-700'
@@ -369,19 +371,19 @@ export const MobileHomeGrid: React.FC<MobileHomeGridProps> = ({
               >
                 {/* Badge Header */}
                 <div className="w-full flex justify-end">
-                  <span className={`px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-tight ${card.badgeColor}`}>
+                  <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-black uppercase tracking-tight ${card.badgeColor}`}>
                     {card.badge}
                   </span>
                 </div>
 
                 {/* Main Large Icon */}
                 <div className="p-2 bg-slate-900/80 border border-slate-800/80 rounded-xl shadow-inner my-1">
-                  <IconComponent className="w-7 h-7 text-sky-400" />
+                  <IconComponent className="w-6 h-6 min-[370px]:w-7 min-[370px]:h-7 text-sky-400" />
                 </div>
 
                 {/* Card Title */}
                 <div className="w-full">
-                  <span className="text-[11px] font-black text-white tracking-tight line-clamp-2 leading-snug">
+                  <span className="text-xs font-bold text-white tracking-tight line-clamp-2 leading-snug">
                     {card.label}
                   </span>
                 </div>

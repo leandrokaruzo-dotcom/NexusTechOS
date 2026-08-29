@@ -8,6 +8,7 @@ import UsedSales from '../components/UsedSales';
 import SpareParts from '../components/SpareParts';
 import ApplianceExpert from '../components/ApplianceExpert';
 import TechnicalLibraryView from '../components/TechnicalLibraryView';
+import CollaborativeNetworkView from '../components/CollaborativeNetworkView';
 import Clients from '../components/Clients';
 import Employees from '../components/Employees';
 import TenantUsersManager from './TenantUsersManager';
@@ -19,6 +20,7 @@ import TrashBin from '../components/TrashBin';
 import TenantPermissionGuard from './TenantPermissionGuard';
 import { playNotificationChime } from '../utils';
 import { DEFAULT_API_CONFIG } from '../utils/constants';
+import { TENANT_ROUTES } from './ProtectedTenantRoute';
 
 export default function TenantViewDispatcher() {
   const {
@@ -34,7 +36,7 @@ export default function TenantViewDispatcher() {
     activeCompanyId, handleActiveCompanyChange,
     scanResults,
     userRole,
-    loggedEmployeeId,
+    loggedEmployeeId, handleLoggedEmployeeIdChange,
     editingReceipt, setEditingReceipt,
     showNotification,
     handleAddEmployee,
@@ -131,6 +133,10 @@ export default function TenantViewDispatcher() {
   const deletedClients = clients.filter(c => c.deleted);
   const deletedVisits = technicalVisits.filter(v => v.deleted);
 
+  if (!TENANT_ROUTES.has(currentView)) {
+    console.warn(`[TenantViewDispatcher] Rota não-pertencente ao domínio Tenant recebida: "${currentView}". Mantendo exibição no módulo Tenant seguro sem resetar estado ou alterar Layout.`);
+  }
+
   switch (currentView) {
     case 'my_profile': {
       const activeComp = companies.find(c => c.id === activeCompanyId) || companies[0];
@@ -140,6 +146,7 @@ export default function TenantViewDispatcher() {
           loggedEmployeeId={loggedEmployeeId}
           employees={employees}
           onShowNotification={showNotification}
+          onSelectEmployee={handleLoggedEmployeeIdChange}
         />
       );
     }
@@ -282,6 +289,20 @@ export default function TenantViewDispatcher() {
           <TenantPermissionGuard permissionKey="tech_library.view" companyId={activeCompanyId}>
             <TechnicalLibraryView
               activeCompanyId={activeCompanyId}
+              companyName={activeComp?.name || 'Sua Empresa'}
+              userRole={userRole}
+              onShowNotification={showNotification}
+            />
+          </TenantPermissionGuard>
+        );
+      }
+    case 'collaborative_network':
+      {
+        const activeComp = companies.find(c => c.id === activeCompanyId) || companies[0];
+        return (
+          <TenantPermissionGuard permissionKey="tech_library.view" companyId={activeCompanyId}>
+            <CollaborativeNetworkView
+              companyId={activeCompanyId}
               companyName={activeComp?.name || 'Sua Empresa'}
               userRole={userRole}
               onShowNotification={showNotification}

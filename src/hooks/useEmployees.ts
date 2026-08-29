@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Employee, UserRole } from '../types';
 import { getStoredEmployees, saveEmployees } from '../utils';
 import { EmployeeService } from '../services/EmployeeService';
 import { detectDeviceInfo } from '../helpers/appHelpers';
+import { authTrace } from '../utils/authTrace';
 
 interface UseEmployeesProps {
   db: any;
@@ -19,14 +20,34 @@ export function useEmployees({ db, activeCompanyId, showNotification, setCurrent
   }, [activeCompanyId]);
 
   const [userRole, setUserRole] = useState<UserRole>(() => {
-    return (localStorage.getItem('multirecibo_user_role') as UserRole) || 'super_admin';
+    const val = (localStorage.getItem('multirecibo_user_role') as UserRole) || ('' as UserRole);
+    authTrace.logRoleWrite('useEmployees.ts', 'init_state', 'L21', 'INIT', val);
+    return val;
   });
   const [loggedEmployeeId, setLoggedEmployeeId] = useState<string>(() => {
-    return localStorage.getItem('multirecibo_logged_employee_id') || '';
+    const val = localStorage.getItem('multirecibo_logged_employee_id') || '';
+    authTrace.logEmployeeWrite('useEmployees.ts', 'init_state', 'L24', 'INIT', val);
+    return val;
   });
 
   const handleUserRoleChange = (role: UserRole) => {
-    setUserRole(role);
+    if (userRole === role) {
+      return;
+    }
+    setUserRole(prev => {
+      if (prev === role) {
+        return prev;
+      }
+      // PRECEDENCE PROTECTION: Block downgrading higher admin roles to lower employee/user roles
+      const higherRoles = ['super_admin', 'tenant_admin', 'admin', 'manager'];
+      const lowerRoles = ['employee', 'technician', 'attendant', 'client'];
+      if (prev && higherRoles.includes(prev) && lowerRoles.includes(role)) {
+        console.warn(`[ROLE PROTECTION] Blocked downgrade from ${prev} to ${role} in handleUserRoleChange`);
+        return prev;
+      }
+      authTrace.logRoleWrite('useEmployees.ts', 'handleUserRoleChange', 'L31', prev, role);
+      return role;
+    });
     localStorage.setItem('multirecibo_user_role', role);
     if (role === 'super_admin') {
       showNotification('Perfil de Super Administrador (Platform Core) ativado!', 'success');
@@ -47,19 +68,28 @@ export function useEmployees({ db, activeCompanyId, showNotification, setCurrent
   };
 
   const handleLoggedEmployeeIdChange = (id: string) => {
-    setLoggedEmployeeId(id);
-    localStorage.setItem('multirecibo_logged_employee_id', id);
-    if (id) {
-      const selectedEmp = employees.find(e => e.id === id);
-      if (selectedEmp) {
-        if (selectedEmp.accessRole === 'employee') {
-          handleUserRoleChange('employee');
-        } else if (selectedEmp.accessRole === 'admin') {
-          handleUserRoleChange('admin');
-        }
+    const targetId = id || '';
+    if (loggedEmployeeId === targetId) {
+      return;
+    }
+    // EMPLOYEE ID PROTECTION: firebaseUid !== employeeId
+    // Do not set Firebase UID (length >= 20 without emp-/usr-) as loggedEmployeeId
+    const isFirebaseUid = Boolean(targetId && targetId.length >= 20 && !targetId.startsWith('emp-') && !targetId.startsWith('usr-'));
+    if (isFirebaseUid) {
+      console.warn(`[EMPLOYEE ID PROTECTION] Blocked setting Firebase UID (${targetId}) as loggedEmployeeId`);
+      return;
+    }
+
+    setLoggedEmployeeId(prev => {
+      if (prev === targetId || ((!prev || prev === '') && (!targetId || targetId === ''))) {
+        return prev;
       }
-    } else {
-      handleUserRoleChange('admin');
+      authTrace.logEmployeeWrite('useEmployees.ts', 'handleLoggedEmployeeIdChange', 'L52', prev, targetId);
+      return targetId;
+    });
+    localStorage.setItem('multirecibo_logged_employee_id', targetId);
+    if (activeCompanyId) {
+      localStorage.setItem(`multirecibo_logged_employee_id_${activeCompanyId}`, targetId);
     }
   };
 
@@ -145,7 +175,6 @@ export function useEmployees({ db, activeCompanyId, showNotification, setCurrent
       localStorage.removeItem('multirecibo_device_id_token');
       localStorage.removeItem('multirecibo_logged_employee_id');
       setLoggedEmployeeId('');
-      handleUserRoleChange('admin');
     }
 
     await handleUpdateEmployee(updatedEmp);

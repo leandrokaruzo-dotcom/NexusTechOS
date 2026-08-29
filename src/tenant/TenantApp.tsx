@@ -1,18 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../contexts/AppContext';
+import { useAuth } from '../contexts/AuthContext';
+import NexusTechLogin from '../components/NexusTechLogin';
 import TenantSidebar from './TenantSidebar';
 import TenantBottomNav from './TenantBottomNav';
 import TenantViewDispatcher from './TenantViewDispatcher';
+import ProtectedTenantRoute from './ProtectedTenantRoute';
 import UniversalSearchModal from '../components/UniversalSearchModal';
 import PWAInstallModal from '../components/PWAInstallModal';
 import { 
   Search, Sun, Moon, Sparkles, Smartphone, Download, X, 
   AlertCircle, CheckCircle, Calendar, Clock, MapPin, 
-  Navigation, Map, Copy, Check, Phone, ArrowLeft 
+  Navigation, Map, Copy, Check, Phone, ArrowLeft, ShieldCheck,
+  LogOut, UserCheck, Users, Lock
 } from 'lucide-react';
 import { CURRENT_APP_VERSION, CHANGELOG_ENTRIES } from '../utils/changelog';
+import { auth } from '../firebase';
+import { initPresence } from '../services/PresenceService';
 
 export default function TenantApp() {
+  const { isAuthenticated, session } = useAuth();
   const {
     currentView, setCurrentView,
     companies, activeCompanyId,
@@ -28,15 +35,89 @@ export default function TenantApp() {
     newTechnicalVisitAlert, setNewTechnicalVisitAlert,
     deferredPrompt, showPWAInstallBanner, setShowPWAInstallBanner,
     isStandalone, handleInstallApp,
-    clients, receipts, spareParts, setEditingReceipt
+    clients, receipts, spareParts, setEditingReceipt,
+    employees, loggedEmployeeId, handleLoggedEmployeeIdChange,
+    handleUserRoleChange, showNotification,
+    authProfile,
+    setIsSuperAdminAuthModalOpen
   } = useApp();
+
+  if (!isAuthenticated || !session.active || !session.authenticated) {
+    console.log('[TENANTAPP-GATE-BLOCK]', {
+      isAuthenticated,
+      sessionActive: session?.active,
+      sessionAuthenticated: session?.authenticated
+    });
+    return <NexusTechLogin />;
+  }
+
+  useEffect(() => {
+    const startTime = Date.now();
+    console.log('[TENANTAPP-MOUNT]', {
+      message: 'TenantApp montou',
+      activeCompanyId,
+      loggedEmployeeId,
+      userRole,
+      authProfile,
+      time: new Date().toISOString()
+    });
+
+    return () => {
+      const duration = Date.now() - startTime;
+      console.log('[TENANTAPP-UNMOUNT]', {
+        message: 'TenantApp desmontou',
+        durationMs: duration,
+        time: new Date().toISOString(),
+        location: window.location.href
+      });
+    };
+  }, []);
+
+  // Register Realtime Database presence for authenticated tenant session (FASE 10F)
+  useEffect(() => {
+    const authUid = auth?.currentUser?.uid || authProfile?.uid || authProfile?.id;
+    if (activeCompanyId && authUid) {
+      initPresence(activeCompanyId, authUid);
+    }
+  }, [activeCompanyId, authProfile]);
 
   const [alertCopied, setAlertCopied] = useState(false);
   const [alertVisitCopied, setAlertVisitCopied] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSelectEmpToExitModalOpen, setIsSelectEmpToExitModalOpen] = useState(false);
 
   const activeCompany = companies.find(c => c.id === activeCompanyId) || companies[0];
+  const selectedEmpObj = employees?.find(e => e.id === loggedEmployeeId);
+
+  // Resolution of User Photo & Display Information
+  const userPhoto = authProfile?.photoUrl || selectedEmpObj?.photoUrl || auth?.currentUser?.photoURL || '';
+  const [userPhotoError, setUserPhotoError] = useState(false);
+  const userName = authProfile?.name || selectedEmpObj?.name || 'Jesus Leandro da Silva';
+  const userInitial = (userName.trim().charAt(0) || 'A').toUpperCase();
+  const userRoleLabel = userRole === 'super_admin' 
+    ? 'SUPER ADMIN' 
+    : ((userRole === 'admin' || userRole === 'tenant_admin' || authProfile?.role === 'admin' || authProfile?.accessRole === 'admin') 
+      ? 'ADMIN' 
+      : (authProfile?.cargo || selectedEmpObj?.cargo || selectedEmpObj?.role || userRole?.toUpperCase() || 'COLABORADOR'));
+
+  useEffect(() => {
+    setUserPhotoError(false);
+  }, [userPhoto]);
+
+  const handleLogoutSuperAdminLocal = (empIdToSet?: string) => {
+    const targetId = empIdToSet || loggedEmployeeId;
+    if (targetId) {
+      handleLoggedEmployeeIdChange(targetId);
+      const emp = employees?.find(e => e.id === targetId);
+      showNotification(`Sessão do SuperAdmin encerrada neste celular. ${emp?.name || 'Colaborador'} está ativo no dispositivo!`, 'success');
+    } else if (employees && employees.length > 0) {
+      setIsSelectEmpToExitModalOpen(true);
+    } else {
+      handleUserRoleChange('employee');
+      showNotification('Sessão do SuperAdmin encerrada neste celular. Dispositivo configurado no perfil Colaborador!', 'success');
+    }
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -50,7 +131,7 @@ export default function TenantApp() {
   }, []);
 
   return (
-    <div className={`min-h-screen font-sans flex flex-col md:flex-row antialiased transition-colors duration-200 ${darkMode ? 'dark bg-[#09090b] text-[#fafafa]' : 'bg-slate-50 text-slate-900'}`}>
+    <div data-testid="tenant-app" className={`min-h-[100dvh] font-sans flex flex-col md:flex-row antialiased transition-colors duration-200 ${darkMode ? 'dark bg-[#09090b] text-[#fafafa]' : 'bg-slate-50 text-slate-900'}`}>
       
       {/* Toast alert popup notification */}
       {notification && (
@@ -231,7 +312,7 @@ export default function TenantApp() {
       />
 
       {/* Right Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-screen relative overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 min-h-[100dvh] relative overflow-hidden">
         
         {/* Support Mode Warning Banner */}
         {isSupportMode && (
@@ -250,7 +331,7 @@ export default function TenantApp() {
                 className="px-3.5 py-1 bg-black/40 hover:bg-black/60 active:scale-95 text-white font-extrabold text-xs rounded-lg transition-all border border-white/20 cursor-pointer flex items-center space-x-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Encerrar Suporte & Voltar ao Platform Core</span>
+                <span>Encerrar Suporte & Voltar ao Painel</span>
               </button>
             )}
           </div>
@@ -263,10 +344,10 @@ export default function TenantApp() {
               <button
                 onClick={exitTenant}
                 className="flex items-center space-x-2 px-3.5 py-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white rounded-xl text-xs font-extrabold shadow-md shadow-indigo-600/20 transition-all cursor-pointer active:scale-95 border border-indigo-400/30"
-                title="Sair do Tenant e retornar para a Central de Plataforma NexusTech"
+                title="Encerrar suporte no Tenant"
               >
                 <ArrowLeft className="w-4 h-4 shrink-0" />
-                <span>← Voltar ao NexusTech Platform</span>
+                <span>← Voltar</span>
               </button>
             )}
             <div>
@@ -279,7 +360,7 @@ export default function TenantApp() {
                  currentView === 'used_sales' ? 'Vendas de Usados' : 
                  currentView === 'spare_parts' ? 'Estoque de Peças' : 
                  currentView === 'appliance_expert' ? 'IA Especialista' : 
-                 currentView === 'technical_library' ? 'Biblioteca Técnica' : 
+                 currentView === 'technical_library' ? 'Meu Acervo' : 
                  currentView === 'clients' ? 'Cadastro de Clientes' : 
                  currentView === 'employees' || currentView === 'users' ? 'Gestão de Usuários e Equipe' : 
                  currentView === 'companies' ? 'Configurações da Empresa' : 
@@ -313,23 +394,37 @@ export default function TenantApp() {
 
             <div className="flex items-center space-x-3 pl-4 border-l border-slate-200/60 dark:border-zinc-800/80">
               <div className="flex flex-col text-right">
-                <span className="text-xs font-semibold text-slate-800 dark:text-zinc-200 capitalize">
-                  {userRole === 'admin' ? 'Admin Tenant' : userRole === 'employee' ? 'Funcionário' : 'Usuário'}
+                <span className="text-xs font-black text-slate-800 dark:text-zinc-100 max-w-[150px] truncate">
+                  {userName}
                 </span>
-                <span className="text-[10px] text-emerald-600 font-mono font-bold">
-                  {activeCompany?.name || 'TENANT'}
+                <span className="text-[10px] text-emerald-600 font-bold uppercase tracking-wider">
+                  {userRoleLabel}
                 </span>
               </div>
-              <div className="p-2 rounded-xl text-white shadow-sm bg-emerald-600">
-                <Sparkles className="w-4 h-4" />
-              </div>
+              {userPhoto && !userPhotoError ? (
+                <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 border border-emerald-500/40 shadow-sm bg-slate-100 dark:bg-zinc-800">
+                  <img
+                    src={userPhoto}
+                    alt={userName}
+                    className="w-full h-full object-cover"
+                    referrerPolicy="no-referrer"
+                    onError={() => setUserPhotoError(true)}
+                  />
+                </div>
+              ) : (
+                <div className="w-9 h-9 rounded-full text-white shadow-sm font-black text-xs bg-emerald-600 flex items-center justify-center shrink-0">
+                  {userInitial}
+                </div>
+              )}
             </div>
           </div>
         </header>
 
         {/* Main Tenant Panel */}
         <main className="flex-1 p-4 sm:p-6 md:p-8 pb-24 md:pb-8 overflow-y-auto max-w-full">
-          <TenantViewDispatcher />
+          <ProtectedTenantRoute>
+            <TenantViewDispatcher />
+          </ProtectedTenantRoute>
         </main>
       </div>
 
@@ -345,7 +440,10 @@ export default function TenantApp() {
       />
 
       {/* Mobile Bottom Navigation Bar */}
-      <TenantBottomNav onOpenMobileMenu={() => setIsMobileMenuOpen(true)} />
+      <TenantBottomNav 
+        isMobileMenuOpen={isMobileMenuOpen}
+        onOpenMobileMenu={() => setIsMobileMenuOpen(true)} 
+      />
     </div>
   );
 }
